@@ -109,6 +109,7 @@
     }
     #main {
       flex: 1;
+      position: relative;
       overflow-y: auto;
       overflow-x: hidden;
       -webkit-overflow-scrolling: touch;
@@ -313,6 +314,61 @@
       display: flex; align-items: center; justify-content: center; text-align: center;
       color: var(--kk-muted); padding: 16px; margin: 8px 0 12px;
     }
+    .navline { display: flex; align-items: center; justify-content: space-between; min-height: 44px; margin-bottom: 4px; }
+    .navline button { border: 0; background: transparent; color: var(--kk-green); font-size: 17px; padding: 8px 0; min-height: 44px; }
+    .navline strong { font-size: 17px; font-weight: 600; }
+    .navline span { width: 72px; }
+    .foodcard {
+      background: var(--kk-panel); border-radius: 16px; padding: 10px 12px 8px; margin: 0 0 8px;
+    }
+    .foodcard.updated { box-shadow: inset 0 0 0 1.5px var(--kk-green); }
+    .foodcard h3 { margin: 0; font-size: 16px; font-weight: 600; }
+    .foodcard .amount-row { display: flex; align-items: center; gap: 6px; }
+    .foodcard .amount-row input.amount-input {
+      width: 72px; text-align: right; padding: 8px 10px; margin: 0; border-radius: 10px;
+    }
+    .trash {
+      border: 0; background: transparent; color: #e07070; min-width: 36px; min-height: 36px; font-size: 16px;
+    }
+    .pill {
+      display: inline-flex; align-items: center; border-radius: 8px; padding: 3px 8px;
+      font-size: 11px; font-weight: 650;
+    }
+    .pill.uppskattad { background: rgba(255,255,255,.08); color: #bbb; }
+    .pill.schablon { background: rgba(234,199,106,.16); color: #eac76a; }
+    .pill.streckkod, .pill.etikett { background: rgba(132,186,255,.16); color: #84baff; }
+    .pill.annan { background: rgba(50,132,94,.18); color: #7dcea0; }
+    .scan-link {
+      display: inline-flex; align-items: center; gap: 4px; background: transparent; color: var(--kk-green);
+      border: 1px solid rgba(50,132,94,.55); border-radius: 10px; padding: 6px 8px; font-size: 12px; font-weight: 650;
+    }
+    .text-link { border: 0; background: transparent; color: var(--kk-green); font-size: 12px; font-weight: 650; padding: 6px 4px; }
+    .off-note { color: #84baff; font-size: 12px; font-weight: 500; }
+    .review-footer {
+      position: sticky; bottom: 0; background: var(--kk-bg); padding: 8px 0 4px;
+    }
+    .saved-banner {
+      width: 100%; background: var(--kk-green); color: #fff; border: 0; border-radius: 14px;
+      padding: 12px 16px; font-weight: 600; margin: 0 0 12px; text-align: center;
+    }
+    .busy-overlay {
+      position: absolute; inset: 0; z-index: 7; background: rgba(0,0,0,.45);
+      display: flex; align-items: center; justify-content: center; padding: 24px;
+    }
+    .busy-card {
+      background: var(--kk-panel); border-radius: 22px; padding: 26px 28px; text-align: center; min-width: 220px;
+    }
+    .busy-card h2 { font-size: 20px; margin: 12px 0 4px; }
+    .spinner {
+      width: 36px; height: 36px; border-radius: 50%; border: 3px solid #3b3b3b;
+      border-top-color: var(--kk-green); margin: 0 auto; animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    #phone[data-theme="light"] .pill.uppskattad { background: #ececec; color: #555; }
+    #phone[data-theme="light"] .pill.schablon { color: #8a6a12; }
+    #phone[data-theme="light"] .pill.annan { color: #246b49; }
+    #phone[data-theme="light"] .pill.streckkod, #phone[data-theme="light"] .pill.etikett { color: #2a5ea8; }
+    #phone[data-theme="light"] .off-note { color: #2a5ea8; }
     body.shot { background: #181818; overflow: hidden; }
     body.shot #stage { padding: 0; min-height: 844px; height: 844px; align-items: flex-start; justify-content: flex-start; }
     body.shot #phone { border-radius: 0; box-shadow: none; }
@@ -440,6 +496,39 @@
   const EXAMPLE_STEPS = 4820;
   const CIRC = 2 * Math.PI * 78;
   const KINDS = ["Frukost", "Lunch", "Middag", "Mellanmål"];
+  const TEXTER = {
+    registrera: "Registrera",
+    stang: "Stäng",
+    vad: "Vad har du ätit?",
+    lead: "Skriv fritt, precis som du skulle berätta det. AI räknar ut mängderna och näringsvärdena åt dig.",
+    plats: "2 kycklingfiléer, 3 potatisar. Sallad med gurka och tomat. 2 matskedar bearnaise",
+    nar: "När?",
+    fortsatt: "Fortsätt",
+    inget: "Inget sparas förrän du godkänner.",
+    raknar: "Räknar mängder…",
+    uppskattar: "uppskattar näringsvärden",
+    granska: "Granska måltiden",
+    tillbaka: "Tillbaka",
+    hint: "Mängden är uppskattad av AI och kan ändras. Källan till näringsvärdena syns på varje rad.",
+    skanna: "Skanna streckkod",
+    etikett: "Läs etikett",
+    godkann: "Godkänn",
+    avbryt: "Avbryt",
+    rikta: "Rikta kameran mot streckkoden",
+    oforandrad: "mängden oförändrad",
+    andrad: "Mängden ändrad i granskningen.",
+    off: "Värden från Open Food Facts",
+    uppskattad: "Uppskattad",
+    schablon: "Schablon",
+    streckkod: "Streckkod",
+    etikettKalla: "Etikett",
+    demo: "Demo · simulerade uppskattningar, ingen server anropas.",
+    sim: "Simulera streckkod",
+    simEtikett: "Simulera etikett"
+  };
+  const SALLAD_SCHABLON = { name: "Sallad", amount: 80, per100: { kcal: 25, protein: 1, carbs: 4, fat: 0.25 } };
+  const DEMO_PRODUCT = { name: "Felix Béarnaise", per100: { kcal: 370, protein: 4 / 3, carbs: 4, fat: 38 } };
+  const DEMO_LABEL = { name: "Simulerad näringsdeklaration", per100: { kcal: 360, protein: 1.2, carbs: 3.5, fat: 37 } };
   const WEEKDAYS_NARROW = ["M", "T", "O", "T", "F", "L", "S"];
   const WEEKDAYS_SHORT = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
   const MONTHS = ["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"];
@@ -508,9 +597,7 @@
   }
   function formatHistoryDay(d) {
     const x = d instanceof Date ? d : parseISODay(d);
-    if (isToday(x)) return "Idag · " + x.getDate() + " " + MONTHS[x.getMonth()];
-    if (isYesterday(x)) return "Igår · " + x.getDate() + " " + MONTHS[x.getMonth()];
-    return cap(WEEKDAYS_LONG[x.getDay()]) + " · " + x.getDate() + " " + MONTHS[x.getMonth()] + " " + x.getFullYear();
+    return x.getDate() + " " + MONTHS[x.getMonth()] + " " + x.getFullYear();
   }
   function mealDateLabel(d) {
     const x = d instanceof Date ? d : parseISODay(d);
@@ -579,11 +666,12 @@
   /* Livsmedelstabell: ungefärliga värden per 100 g eller 100 ml. Endast för demon. */
   const FOODS = [
     { keys: ["kebabrulle", "kebabtallrik", "kebab"], name: "Kebabrulle", kcal: 230, p: 11, c: 22, f: 11, def: 350, u: "g" },
-    { keys: ["kycklingfiléer", "kycklingfileer", "kycklingfilé", "kycklingfile", "kyckling"], name: "Kycklingfilé, tillagad", kcal: 165, p: 31, c: 0, f: 3.6, def: 150, u: "g", piece: 150 },
+    { keys: ["kycklingfiléer", "kycklingfileer", "kycklingfilé", "kycklingfile", "kyckling"], name: "Kycklingfilé", kcal: 165, p: 31, c: 0, f: 3.6, def: 140, u: "g", piece: 140 },
     { keys: ["chili con carne", "chili con karne"], name: "Chili con carne", kcal: 140, p: 10, c: 9, f: 7, def: 350, u: "g" },
     { keys: ["lasagne"], name: "Lasagne", kcal: 162, p: 9, c: 14, f: 8, def: 350, u: "g" },
     { keys: ["pyttipanna", "pytt i panna"], name: "Pyttipanna", kcal: 145, p: 7, c: 12, f: 7, def: 350, u: "g" },
     { keys: ["dressing"], name: "Dressing", kcal: 320, p: 1, c: 6, f: 32, def: 20, u: "g" },
+    { keys: ["bearnaisesås", "bearnaisesas", "bearnaise"], name: "Bearnaisesås", kcal: 480, p: 2, c: 2, f: 52, def: 30, u: "g" },
     { keys: ["sås", "sas"], name: "Sås", kcal: 90, p: 1, c: 6, f: 7, def: 30, u: "g" },
     { keys: ["kokt ris", "ris"], name: "Ris, kokt", kcal: 130, p: 2.7, c: 28, f: 0.3, def: 200, u: "g" },
     { keys: ["yoghurtsås", "yoghurtsas", "yoghurtsoas"], name: "Yoghurtsås", kcal: 120, p: 3, c: 5, f: 10, def: 50, u: "g" },
@@ -591,7 +679,7 @@
     { keys: ["havregröt", "havregryn", "havre"], name: "Havregryn", kcal: 370, p: 13, c: 58, f: 7, def: 40, u: "g" },
     { keys: ["blåbär", "hallon", "jordgubbar", "björnbär", "bär"], name: "Bär", kcal: 45, p: 0.7, c: 8, f: 0.4, def: 100, u: "g" },
     { keys: ["laxfilé", "laxfile", "lax"], name: "Lax, tillagad", kcal: 220, p: 20, c: 0, f: 15, def: 150, u: "g" },
-    { keys: ["potatis"], name: "Potatis, kokt", kcal: 77, p: 2, c: 17, f: 0.1, def: 200, u: "g" },
+    { keys: ["potatis"], name: "Potatis, kokt", kcal: 77, p: 2, c: 17, f: 0.1, def: 180, u: "g", piece: 90 },
     { keys: ["smörgåsar", "smörgås", "mackor", "macka"], name: "Smörgås", kcal: 250, p: 9, c: 30, f: 10, def: 80, u: "g", piece: 80 },
     { keys: ["knäckebröd", "knackebrod"], name: "Knäckebröd", kcal: 360, p: 9, c: 67, f: 3, def: 24, u: "g", piece: 12 },
     { keys: ["bröd", "brod", "levain", "limpa", "rostat bröd"], name: "Bröd", kcal: 260, p: 8, c: 49, f: 3.2, def: 60, u: "g", piece: 30 },
@@ -615,9 +703,11 @@
     { keys: ["tonfisk"], name: "Tonfisk", kcal: 116, p: 26, c: 0, f: 1, def: 100, u: "g" },
     { keys: ["räkor", "rakor"], name: "Räkor", kcal: 99, p: 24, c: 0.2, f: 0.3, def: 100, u: "g" },
     { keys: ["avokado"], name: "Avokado", kcal: 160, p: 2, c: 9, f: 15, def: 100, u: "g" },
-    { keys: ["tomat", "tomater"], name: "Tomat", kcal: 18, p: 0.9, c: 3.9, f: 0.2, def: 80, u: "g" },
-    { keys: ["gurka"], name: "Gurka", kcal: 15, p: 0.7, c: 3.6, f: 0.1, def: 80, u: "g" },
-    { keys: ["sallad", "salladshuvud"], name: "Sallad", kcal: 15, p: 1.2, c: 2.9, f: 0.2, def: 50, u: "g" },
+    { keys: ["isbergssallad", "isbergssallat", "isberg"], name: "Isbergssallad", kcal: 14, p: 0.8, c: 2.5, f: 0.1, def: 30, u: "g", schablon: true },
+    { keys: ["ruccola", "rucola"], name: "Ruccola", kcal: 25, p: 2.6, c: 3.7, f: 0.7, def: 20, u: "g", schablon: true },
+    { keys: ["tomat", "tomater"], name: "Tomat", kcal: 18, p: 0.9, c: 3.9, f: 0.2, def: 80, u: "g", schablon: true },
+    { keys: ["gurka"], name: "Gurka", kcal: 15, p: 0.7, c: 3.6, f: 0.1, def: 80, u: "g", schablon: true },
+    { keys: ["sallad", "salladshuvud"], name: "Sallad", kcal: 15, p: 1.2, c: 2.9, f: 0.2, def: 50, u: "g", schablon: true },
     { keys: ["broccoli"], name: "Broccoli", kcal: 34, p: 2.8, c: 7, f: 0.4, def: 150, u: "g" },
     { keys: ["morötter", "morot"], name: "Morot", kcal: 41, p: 0.9, c: 10, f: 0.2, def: 80, u: "g" },
     { keys: ["bönor", "bonor", "vita bönor"], name: "Bönor, kokta", kcal: 127, p: 8.7, c: 23, f: 0.5, def: 150, u: "g" },
@@ -684,7 +774,7 @@
     const raw = text.trim();
     if (!raw) return { items: [], error: "Skriv vad du har ätit eller druckit." };
     const normalized = raw.replace(/&/g, " och ");
-    let parts = normalized.split(/\s*(?:,|;|\n|(?:\s+och\s+)|\s+med\s+)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+    let parts = normalized.split(/\s*(?:\.+(?=\s|$)|,|;|\n|(?:\s+och\s+)|\s+med\s+)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
     const cleaned = [];
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
@@ -699,19 +789,65 @@
     const amounts = explicitAmounts(raw);
     if (amounts.length === 1 && cleaned.length > 1) {
       const shared = distributeTotal(cleaned, amounts[0]);
-      if (shared) return { items: shared, warning: null };
+      if (shared) return { items: mergeDemoSalad(shared), warning: null };
     }
     const items = [];
-    const unknown = [];
     cleaned.forEach(function (part) {
       const item = interpretPart(part);
       if (item) items.push(item);
-      else unknown.push(part);
+      else if (/\p{L}/u.test(part)) items.push(unknownItem(part));
     });
-    if (!items.length) {
-      return { items: [], error: "Jag kände inte igen något livsmedel. Prova till exempel kebabrulle eller bröd 80 g." };
-    }
-    return { items: items, warning: unknown.length ? "Kunde inte tolka: " + unknown.join(", ") : null };
+    if (!items.length) return { items: [], error: "Skriv vad du har ätit eller druckit." };
+    return { items: mergeDemoSalad(items), warning: null };
+  }
+
+  function unknownItem(part) {
+    const name = part.replace(/\d+(?:[.,]\d+)?/g, " ").replace(/\s+/g, " ").trim();
+    const visad = name ? name.charAt(0).toLocaleUpperCase("sv-SE") + name.slice(1) : "Livsmedel";
+    return {
+      id: uid(), name: visad, amount: 100, unit: "g", schablon: false, sourceDetail: "",
+      per100: { kcal: 150, protein: 8, carbs: 15, fat: 5 },
+      quantitySource: "estimate", quantityExplanation: "≈ en portion, uppskattad av AI",
+      nutritionSource: TEXTER.uppskattad
+    };
+  }
+
+  function saladLabel(items) {
+    const seen = {};
+    const parts = [];
+    items.forEach(function (item) {
+      String(item.name || "").replace(/^sallad\s+med\s+/i, "").split(/\s*(?:,| och | med )\s*/i).forEach(function (piece) {
+        piece = piece.trim();
+        if (!piece || /^sallad$/i.test(piece)) return;
+        const s = piece.replace(/ssallad$/i, "").replace(/ssallat$/i, "").trim().toLowerCase();
+        if (!s || seen[s]) return;
+        seen[s] = true;
+        parts.push(s);
+      });
+    });
+    if (!parts.length) return "";
+    const text = parts.length === 1 ? parts[0] : parts.slice(0, -1).join(", ") + " och " + parts[parts.length - 1];
+    return text.charAt(0).toLocaleUpperCase("sv-SE") + text.slice(1);
+  }
+
+  function mergeDemoSalad(items) {
+    const salad = items.filter(function (it) { return it.schablon; });
+    const merge = salad.length >= 2 || salad.some(function (it) { return /^sallad$/i.test(it.name); });
+    if (!merge) return items;
+    const label = saladLabel(salad);
+    const row = {
+      id: uid(), name: SALLAD_SCHABLON.name, amount: SALLAD_SCHABLON.amount, unit: "g", schablon: false, sourceDetail: "",
+      per100: SALLAD_SCHABLON.per100, quantitySource: "estimate",
+      quantityExplanation: label ? label + " · en portion, schablon" : "En portion, schablon",
+      nutritionSource: TEXTER.schablon
+    };
+    const out = [];
+    let placed = false;
+    items.forEach(function (it) {
+      if (it.schablon) { if (!placed) { out.push(row); placed = true; } }
+      else out.push(it);
+    });
+    return out;
   }
 
   function distributeTotal(parts, amountText) {
@@ -737,9 +873,11 @@
         amount: share,
         unit: asMl ? "ml" : "g",
         per100: { kcal: food.kcal, protein: food.p, carbs: food.c, fat: food.f },
-        quantitySource: "estimated",
-        quantityExplanation: "Totalen " + amountText + " fördelades uppskattat. Den här delen är cirka " + share.toLocaleString("sv-SE") + " " + (asMl ? "ml" : "g") + ".",
-        nutritionSource: "Inbyggd livsmedelstabell (demo)"
+        quantitySource: "estimate",
+        quantityExplanation: "≈ fördelad del, uppskattad av AI",
+        nutritionSource: TEXTER.uppskattad,
+        schablon: !!food.schablon,
+        sourceDetail: ""
       };
     });
   }
@@ -758,8 +896,8 @@
 
     let amount = null;
     let unit = food.u;
-    let source = "estimated";
-    let explanation = "Normal portion uppskattad i demon, eftersom ingen mängd angavs.";
+    let source = "estimate";
+    let explanation = "≈ en portion, uppskattad av AI";
 
     const totalM = part.match(/(?:totalt|totalt sett)\s+(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\b/i);
     const perM = part.match(/(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s+per\s+(skiva|skivor|glas|st|bit|bitar|portion|portioner)\b/i);
@@ -798,8 +936,15 @@
       const each = word.indexOf("tesked") === 0 ? 5 : (word.indexOf("sked") >= 0 || word === "msk" ? 15 : (food.piece || 150));
       amount = count * each;
       unit = food.u === "ml" ? "ml" : "g";
-      source = "estimated";
-      explanation = "Uppskattat " + count.toLocaleString("sv-SE") + " " + word + " à " + dec(each, 0) + " " + unit + ".";
+      source = "estimate";
+      explanation = "≈ " + count.toLocaleString("sv-SE") + " " + word + ", uppskattad av AI";
+    } else if (food.piece && /(\d+(?:[.,]\d+)?)\s+(\p{L}{3,})/u.test(part)) {
+      const pieces = part.match(/(\d+(?:[.,]\d+)?)\s+(\p{L}{3,})/u);
+      const count = parseNum(pieces[1]);
+      amount = count * food.piece;
+      unit = food.u === "ml" ? "ml" : "g";
+      source = "estimate";
+      explanation = "≈ " + count.toLocaleString("sv-SE") + " " + pieces[2].toLowerCase() + ", uppskattad av AI";
     } else if (countM) {
       const count = parseNum(countM[1]);
       const piece = food.piece || food.def;
@@ -817,17 +962,17 @@
         unit = "g";
         explanation = "Uppskattat " + count.toLocaleString("sv-SE") + " " + word + " à " + dec(piece, 0) + " g.";
       }
-      source = "estimated";
+      source = "estimate";
     } else if (klick) {
       amount = 15;
       unit = food.u === "ml" ? "ml" : "g";
-      source = "estimated";
-      explanation = "En klick uppskattad till " + amount + " " + unit + ".";
+      source = "estimate";
+      explanation = "≈ en klick, uppskattad av AI";
     } else {
       amount = food.def;
       unit = food.u;
-      source = "estimated";
-      explanation = "Normal portion uppskattad till " + dec(amount, 0) + " " + unit + ".";
+      source = "estimate";
+      explanation = "≈ en portion, uppskattad av AI";
     }
 
     // Display volume in ml (cl/dl already converted)
@@ -845,7 +990,9 @@
       per100: per100,
       quantitySource: source,
       quantityExplanation: explanation,
-      nutritionSource: "Inbyggd livsmedelstabell (demo)"
+      nutritionSource: TEXTER.uppskattad,
+      schablon: !!food.schablon,
+      sourceDetail: ""
     };
   }
 
@@ -873,6 +1020,9 @@
     meals: [],
     weights: [],
     mealDraft: { text: "", date: isoDay(new Date()), kind: suggestedKind(new Date()), step: "start", extra: "", scans: [] },
+    scanItemId: null,
+    updatedId: null,
+    savedBanner: null,
     weightReturn: null,
     review: null,
     weightDate: isoDay(new Date()),
@@ -1077,6 +1227,9 @@
     state.mealDraft = freshDraft();
     state.review = null;
     state.aiError = null;
+    state.scanItemId = null;
+    state.updatedId = null;
+    state.savedBanner = null;
     go("register");
   }
 
@@ -1200,22 +1353,58 @@
       "</svg>";
   }
 
+  function pillClass(source) {
+    if (source === TEXTER.schablon) return "schablon";
+    if (source === TEXTER.streckkod) return "streckkod";
+    if (source === TEXTER.etikettKalla) return "etikett";
+    if (source === TEXTER.uppskattad) return "uppskattad";
+    return "annan";
+  }
+  function sparadText(kind) {
+    if (kind === "Frukost") return "Frukosten är sparad";
+    if (kind === "Lunch") return "Lunchen är sparad";
+    if (kind === "Middag") return "Middagen är sparad";
+    if (kind === "Mellanmål") return "Mellanmålet är sparat";
+    return "Måltiden är sparad";
+  }
+  function mangdBehalls(item) {
+    const visad = Math.round(item.amount) === item.amount ? num(item.amount) : dec(item.amount);
+    const per = item.unit === "ml" ? "100 ml" : "100 g";
+    return "Mängden " + visad + " " + item.unit + " behålls. Bara värdena per " + per + " byts ut.";
+  }
+  function applyPer100(item, per100, source, detail) {
+    item.per100 = per100;
+    item.nutritionSource = source;
+    item.sourceDetail = detail;
+    if (item.quantityExplanation.indexOf(TEXTER.oforandrad) === -1) {
+      item.quantityExplanation += " · " + TEXTER.oforandrad;
+    }
+  }
+  function appliceraDemo(produkt, kalla) {
+    if (!state.review || !state.scanItemId) return;
+    const item = state.review.items.find(function (it) { return it.id === state.scanItemId; });
+    if (!item) return;
+    applyPer100(item, produkt.per100, kalla, produkt.name);
+    state.updatedId = item.id;
+    state.scanItemId = null;
+    state.view = "review";
+    render();
+  }
+
   function renderRegister() {
     const draft = state.mealDraft;
-    if (draft.step === "scan") return renderScan();
-    if (draft.step === "samla") return renderSamla();
     const today = isToday(parseISODay(draft.date));
     const mealBtns = KINDS.map(function (k) {
       return '<button type="button" class="meal-btn' + (draft.kind === k ? " selected" : "") + '" data-kind="' + k + '">' +
         escapeHtml(k) + (draft.kind === k ? icon("check", 14) : "") + "</button>";
     }).join("");
     return (
-      '<button type="button" class="back" id="backOverview">' + icon("chevronLeft") + "Översikt</button>" +
-      "<h1>Vad har du ätit?</h1>" +
-      '<p class="hint">Skriv fritt så tolkas texten direkt. Skanna om du vill lägga till en vara och sedan mer.</p>' +
+      '<div class="navline"><button type="button" id="backOverview">' + TEXTER.stang + '</button><strong>' + TEXTER.registrera + '</strong><span></span></div>' +
+      "<h1>" + TEXTER.vad + "</h1>" +
+      '<p class="hint">' + TEXTER.lead + "</p>" +
       '<section class="panel">' +
-        '<textarea id="mealText" class="meal-text" aria-label="Vad du ätit" placeholder="2 kycklingfiléer och 4 skedar ris">' + escapeHtml(draft.text) + "</textarea>" +
-        '<label>När?</label>' +
+        '<textarea id="mealText" class="meal-text" aria-label="Vad du ätit" placeholder="' + escapeHtml(TEXTER.plats) + '">' + escapeHtml(draft.text) + "</textarea>" +
+        "<label>" + TEXTER.nar + "</label>" +
         '<div class="date-nav">' +
           '<button type="button" id="mealPrev" aria-label="Föregående måltidsdatum">' + icon("chevronLeft") + "</button>" +
           '<div class="date-label">' + mealDateLabel(draft.date) + "</div>" +
@@ -1223,13 +1412,11 @@
         "</div>" +
         '<div class="meal-grid">' + mealBtns + "</div>" +
       "</section>" +
+      (state.aiError ? '<p class="error">' + escapeHtml(state.aiError) + "</p>" : "") +
       '<button type="button" class="primary" id="analyzeBtn"' + (draft.text.trim() && !state.aiBusy ? "" : " disabled") + ">" +
-        icon("sparkles") + (state.aiBusy ? "Tolkar…" : "Tolka med AI") + "</button>" +
-      '<div class="or" aria-hidden="true"><i></i><span>eller</span><i></i></div>' +
-      '<button type="button" class="primary" id="openScan">' + icon("camera") + "Skanna streckkod</button>" +
-      '<p class="hint">I demon simuleras kameran. På iPhone används VisionKit. Mängden justeras i granskningen.</p>' +
-      '<button type="button" class="primary" id="openWeightFromRegister">Vikt</button>' +
-      '<p class="note">Inget sparas förrän du godkänner.</p>' +
+        TEXTER.fortsatt + " " + icon("chevronRight") + "</button>" +
+      '<p class="note">' + TEXTER.inget + "</p>" +
+      (state.aiBusy ? '<div class="busy-overlay" role="status"><div class="busy-card"><div class="spinner"></div><h2>' + TEXTER.raknar + '</h2><p class="muted">' + TEXTER.uppskattar + "</p></div></div>" : "") +
       '<div class="spacer"></div>'
     );
   }
@@ -1301,46 +1488,55 @@
     );
   }
 
+  function renderRowScan() {
+    const item = state.review && state.review.items.find(function (it) { return it.id === state.scanItemId; });
+    if (!item) return renderReview();
+    return (
+      '<div class="navline"><button type="button" id="closeScan">' + TEXTER.avbryt + '</button><strong>' + TEXTER.skanna + '</strong><span></span></div>' +
+      '<p style="text-align:center;margin-top:12px">' + TEXTER.rikta + "</p>" +
+      '<div class="finder">Kameran är simulerad i demon.<br>' + escapeHtml(item.name) + "</div>" +
+      '<p class="note">' + escapeHtml(mangdBehalls(item)) + "</p>" +
+      '<button type="button" class="primary" id="simScan">' + TEXTER.sim + "</button>" +
+      '<button type="button" class="secondary" id="simLabel" style="width:100%">' + TEXTER.simEtikett + "</button>"
+    );
+  }
+
   function renderReview() {
     const r = state.review;
     if (!r) return renderRegister();
+    if (state.scanItemId) return renderRowScan();
     const items = r.items;
     const tot = sumItems(items);
     const rows = items.map(function (it) {
       const t = itemTotals(it);
-      const source = it.quantitySource === "user" ? "✓ Angiven mängd" : "≈ Uppskattad mängd";
-      const unitLabel = it.unit === "ml" ? "Mängd (ml)" : "Mängd (g)";
-      return '<div class="listrow" data-item="' + it.id + '">' +
-        '<div class="row"><span>' + escapeHtml(it.name) + '</span><button type="button" class="secondary" data-remove="' + it.id + '">Ta bort</button></div>' +
-        '<div class="amount-row" style="margin-top:8px">' +
-          '<label style="margin:0;flex:1">' + unitLabel + "</label>" +
-          '<input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '" onfocus="this.select()">' +
-          "<span>" + escapeHtml(it.unit) + "</span>" +
-        "</div>" +
-        '<p class="muted" style="margin-top:6px">' + source + "</p>" +
-        '<p class="muted">' + escapeHtml(it.quantityExplanation) + "</p>" +
-        "<p style=\"margin-top:6px\">" + num(t.kcal) + " kcal · Protein " + dec(t.protein) + " g · Kolhydrater " + dec(t.carbs) + " g · Fett " + dec(t.fat) + " g</p>" +
-        '<p class="muted">' + escapeHtml(it.nutritionSource) + "</p>" +
-      "</div>";
+      const kalla = it.nutritionSource || TEXTER.uppskattad;
+      const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
+      const detail = it.sourceDetail ? '<p class="muted">' + escapeHtml(it.sourceDetail) + "</p>" : "";
+      return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
+        '<div class="row"><div><h3>' + escapeHtml(it.name) + "</h3>" + detail + "</div>" +
+          '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + "</span>" +
+          '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div></div>' +
+        '<p class="qty muted">' + escapeHtml(it.quantityExplanation) + "</p>" +
+        '<p class="macros">' + num(t.kcal) + " kcal · Protein " + dec(t.protein) + "\u00a0g · Kolhydrater " + dec(t.carbs) + "\u00a0g · Fett " + dec(t.fat) + "\u00a0g</p>" +
+        '<div class="row" style="margin-top:6px"><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + "</span>" + off + "</div>" +
+        '<div class="row" style="margin-top:8px"><button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + "</button></div>" +
+      "</article>";
     }).join("");
     return (
-      '<button type="button" class="back" id="backRegister">' + icon("chevronLeft") + "Tillbaka</button>" +
-      "<h1>Ser det rätt ut?</h1>" +
-      '<section class="panel">' +
-        '<p class="demo">Demo-tolkning</p>' +
-        '<h2 style="margin-top:12px">' + escapeHtml(r.kind) + " · " + formatDateLong(r.date, false) + "</h2>" +
-        '<p class="muted" style="margin-top:6px">' + escapeHtml(r.description) + "</p>" +
-        '<p class="hint">Justera mängden. Näringsvärdena räknas om. Uppskattade mängder är märkta.</p>' +
-        rows +
-        '<label for="addRowText">Lägg till rad</label>' +
-        '<input id="addRowText" type="text" placeholder="Till exempel sås" aria-label="Nytt livsmedel">' +
-        '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px">Lägg till</button>' +
+      '<div class="navline"><button type="button" id="backRegister">' + TEXTER.tillbaka + '</button><strong>' + TEXTER.granska + '</strong><span></span></div>' +
+      "<p>" + escapeHtml(r.description) + "</p>" +
+      '<p class="muted" style="margin:4px 0 8px">' + escapeHtml(r.kind) + " · " + formatDateLong(r.date, false) + "</p>" +
+      '<p class="hint" style="margin-bottom:10px">' + TEXTER.hint + "</p>" +
+      rows +
+      '<label for="addRowText">Lägg till rad</label>' +
+      '<input id="addRowText" type="text" placeholder="Till exempel ris" aria-label="Nytt livsmedel">' +
+      '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px">Lägg till</button>' +
+      '<div class="review-footer">' +
         '<p class="review-total">Totalt: ' + num(tot.kcal) + " kcal</p>" +
-        '<p class="muted">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>" +
-      "</section>" +
-      '<button type="button" class="primary" id="confirmMeal" style="margin-top:12px">' + icon("check") + "Godkänn</button>" +
-      '<button type="button" class="back" id="cancelReview" style="margin:8px auto">Avbryt</button>' +
-      '<div class="spacer"></div>'
+        '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>" +
+        '<button type="button" class="primary" id="confirmMeal">' + icon("check") + TEXTER.godkann + "</button>" +
+        '<p class="note">' + TEXTER.demo + "</p>" +
+      "</div>"
     );
   }
 
@@ -1450,6 +1646,7 @@
     const keys = Object.keys(days).sort().reverse();
     if (!keys.length) {
       return "<p class=\"muted\">Dina registreringar</p><h1>Historik</h1>" +
+        (state.savedBanner ? '<button type="button" class="saved-banner" id="dismissSaved">✓ ' + escapeHtml(state.savedBanner) + "</button>" : "") +
         '<section class="panel"><p class="muted">Din historik börjar här. Registrera din första måltid för att följa kalorier och makron över tid.</p></section>' +
         '<button type="button" class="primary" id="openRegisterHistory">Registrera måltid</button>';
     }
@@ -1461,8 +1658,8 @@
       const hasEx = list.some(function (m) { return m.example; });
       const rows = list.map(function (m) {
         return '<div class="listrow">' +
-          '<div class="row"><span>' + escapeHtml(m.kind) + "</span><span>" + num(m.calories) + " kcal</span></div>" +
-          '<p class="muted" style="margin-top:6px">' + escapeHtml(m.name) + (m.example ? " · exempeldata" : "") + "</p>" +
+          '<div class="row"><span>' + escapeHtml(m.name) + "</span><span>" + num(m.calories) + " kcal</span></div>" +
+          '<p class="muted" style="margin-top:6px">' + escapeHtml(m.kind) + (m.example ? " · exempeldata" : "") + "</p>" +
           '<p class="muted">Protein ' + num(m.protein) + " g · Kolhydrater " + num(m.carbs) + " g · Fett " + num(m.fat) + " g</p>" +
         "</div>";
       }).join("");
@@ -1470,7 +1667,9 @@
         (hasEx && list.every(function (m) { return m.example; }) ? "" : "") +
         rows + "</section>";
     }).join("");
-    return '<p class="muted">Dina registreringar</p><h1>Historik</h1>' + sections +
+    return '<p class="muted">Dina registreringar</p><h1>Historik</h1>' +
+      (state.savedBanner ? '<button type="button" class="saved-banner" id="dismissSaved">✓ ' + escapeHtml(state.savedBanner) + "</button>" : "") +
+      sections +
       '<p class="note">Webbdemo · historiken sparas i den här webbläsaren</p><div class="spacer"></div>';
   }
 
@@ -1552,7 +1751,7 @@
       "</section>" +
       '<section class="panel">' +
         "<h2>AI-anslutning</h2>" +
-        '<p class="hint">I den här webbdemon tolkas måltider lokalt med en inbyggd livsmedelstabell. Ingen anslutningskod behövs, och ingen data skickas till någon server.</p>' +
+        '<p class="hint">I den här webbdemon tolkas måltider lokalt. Ingen anslutningskod behövs, och ingen data skickas till någon server. Sallad slås ihop till en schablon. Övriga rader är uppskattningar.</p>' +
         '<div class="listrow row"><span>Anslutning</span><span class="muted">Lokal demo</span></div>' +
         '<p class="hint">En riktig AI-anslutning kan läggas till här senare.</p>' +
       "</section>" +
@@ -1563,7 +1762,7 @@
       "</section>" +
       '<section class="panel">' +
         "<h2>Om demon</h2>" +
-        '<p class="hint">Måltider, vikt och mål sparas lokalt i den här webbläsaren. Måltidstexten tolkas med en enkel regelbaserad modell och en inbyggd livsmedelstabell — ingen data skickas till någon server. Värdena är ungefärliga exempel, inte officiella näringsdata.</p>' +
+        '<p class="hint">Måltider, vikt och mål sparas lokalt i den här webbläsaren. Måltidstexten tolkas med en enkel regelbaserad modell — ingen data skickas till någon server. Värdena är simulerade uppskattningar. Sallad och små grönsaker blir en schablonrad.</p>' +
         '<button type="button" class="secondary" id="resetDemo" style="width:100%;margin-top:14px">Återställ exempeldata</button>' +
       "</section>" +
       "</div>"
@@ -1654,7 +1853,8 @@
       go("overview");
     });
     click("backRegister", function () {
-      state.mealDraft.step = (state.mealDraft.scans || []).length ? "samla" : "start";
+      state.scanItemId = null;
+      state.mealDraft.step = "start";
       go("register");
     });
     click("backRegister2", function () {
@@ -1663,10 +1863,13 @@
     });
     click("openScan", function () { state.mealDraft.step = "scan"; render(); });
     click("closeScan", function () {
-      state.mealDraft.step = (state.mealDraft.scans || []).length ? "samla" : "start";
+      state.scanItemId = null;
+      state.view = "review";
       render();
     });
-    click("simScan", hittaExempelprodukt);
+    click("simScan", function () { appliceraDemo(DEMO_PRODUCT, TEXTER.streckkod); });
+    click("simLabel", function () { appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla); });
+    click("dismissSaved", function () { state.savedBanner = null; render(); });
     click("continueText", continueFromText);
     click("backToStart", function () { state.mealDraft.step = "start"; state.aiError = null; render(); });
     click("cancelReview", function () { state.review = null; go("overview"); });
@@ -1726,6 +1929,18 @@
         if (btn && !state.aiBusy) btn.disabled = !ready;
       });
     }
+    main.querySelectorAll("[data-scan]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.scanItemId = b.getAttribute("data-scan");
+        render();
+      });
+    });
+    main.querySelectorAll("[data-label]").forEach(function (b) {
+      b.addEventListener("click", function () {
+        state.scanItemId = b.getAttribute("data-label");
+        appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla);
+      });
+    });
     main.querySelectorAll("[data-remove]").forEach(function (b) {
       b.addEventListener("click", function () {
         if (!state.review) return;
@@ -1770,17 +1985,17 @@
         if (v == null || v <= 0) return;
         item.amount = v;
         item.quantitySource = "user";
-        item.quantityExplanation = "Mängden ändrad i granskningen.";
+        item.quantityExplanation = TEXTER.andrad;
         const tot = sumItems(state.review.items);
-        const row = inp.closest(".listrow");
+        const row = inp.closest(".foodcard");
         const t = itemTotals(item);
-        const lines = row.querySelectorAll("p");
-        if (lines[0]) lines[0].textContent = "✓ Angiven mängd";
-        if (lines[1]) lines[1].textContent = item.quantityExplanation;
-        if (lines[2]) lines[2].textContent = num(t.kcal) + " kcal · Protein " + dec(t.protein) + " g · Kolhydrater " + dec(t.carbs) + " g · Fett " + dec(t.fat) + " g";
+        const qty = row && row.querySelector(".qty");
+        const macros = row && row.querySelector(".macros");
+        if (qty) qty.textContent = item.quantityExplanation;
+        if (macros) macros.textContent = num(t.kcal) + " kcal · Protein " + dec(t.protein) + "\u00a0g · Kolhydrater " + dec(t.carbs) + "\u00a0g · Fett " + dec(t.fat) + "\u00a0g";
         const totalEl = main.querySelector(".review-total");
         if (totalEl) totalEl.textContent = "Totalt: " + num(tot.kcal) + " kcal";
-        const macroEl = totalEl && totalEl.nextElementSibling;
+        const macroEl = main.querySelector(".review-macros");
         if (macroEl) macroEl.textContent = "Protein " + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g";
       });
     });
@@ -1897,7 +2112,7 @@
       };
       if (result.warning) state.aiError = result.warning;
       go("review");
-    }, 700);
+    }, 900);
   }
 
   function confirmMeal() {
@@ -1910,9 +2125,8 @@
       }
     }
     const tot = sumItems(items);
-    const names = items.map(function (it) { return it.name; });
-    let name = state.review.description.trim();
-    if (name.length > 60) name = names.join(", ");
+    const name = state.review.description.trim();
+    const kind = state.review.kind;
     state.meals.push({
       id: uid(),
       name: name,
@@ -1925,10 +2139,12 @@
       example: false
     });
     save();
+    state.savedBanner = sparadText(kind);
     state.review = null;
+    state.scanItemId = null;
+    state.updatedId = null;
     state.mealDraft = freshDraft();
-    toast("Måltiden är sparad");
-    go("overview");
+    go("history");
   }
 
   function saveWeight() {
