@@ -445,6 +445,34 @@
       .homebar { display: none; }
       .status-icons { display: none; }
     }
+
+    /* PIN-skärm och AI-läge */
+    .ai-chip {
+      display: inline-flex; align-items: center; gap: 6px; background: var(--kk-secondary); color: var(--kk-text);
+      border: 0; border-radius: 999px; padding: 4px 10px; min-height: 26px; font-size: 11px; font-weight: 600;
+    }
+    .ai-chip i { width: 8px; height: 8px; border-radius: 50%; background: #8a8a8a; display: inline-block; }
+    .ai-chip.real i { background: #3fcf8e; }
+    .ai-chip[disabled] { cursor: default; }
+    #pingate {
+      position: absolute; inset: 0; z-index: 20; background: var(--kk-bg); color: var(--kk-text);
+      display: flex; flex-direction: column; justify-content: center; padding: 28px 26px; border-radius: inherit;
+    }
+    #pingate[hidden] { display: none; }
+    #pingate .brand { color: var(--kk-green); font-weight: 600; font-size: 13px; letter-spacing: 0.4px; margin-bottom: 6px; }
+    #pingate h1 { margin: 0 0 8px; }
+    #pingate .muted { color: var(--kk-muted); font-size: 13px; line-height: 1.45; }
+    #pingate input {
+      width: 100%; margin: 22px 0 8px; padding: 14px 12px; border-radius: 16px; border: 1px solid var(--kk-line);
+      background: var(--kk-field); color: var(--kk-text); text-align: center; font-size: 30px; letter-spacing: 18px;
+      padding-left: calc(12px + 18px); -webkit-text-security: disc; text-security: disc;
+    }
+    #pingate input:disabled { opacity: 0.5; }
+    #pingate .pin-msg { min-height: 38px; font-size: 13px; color: #e07070; margin: 0 0 8px; text-align: center; line-height: 1.35; }
+    #pingate .pin-msg.info { color: var(--kk-muted); }
+    #pingate .primary { margin: 0 0 10px; }
+    #pingate .secondary { width: 100%; }
+    #pingate .hint { text-align: center; margin-top: 18px; }
   </style>
 </head>
 <body>
@@ -452,6 +480,7 @@
     <div id="phone" data-theme="dark" aria-label="Hälsokollen">
       <div class="status">
         <button type="button" class="appearance" id="appearanceBtn" aria-label="Byt till ljust läge"></button>
+        <button type="button" class="ai-chip" id="aiChip" aria-label="AI-läge"><i></i><span id="aiChipText">Exempelsvar</span></button>
         <span class="status-icons" aria-hidden="true">
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 16c4-6 8-8 10-8s6 2 10 8"/><path d="M6 16c2.5-3.5 5-5 6-5s3.5 1.5 6 5"/><circle cx="12" cy="18" r="1.5" fill="currentColor" stroke="none"/></svg>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 12.5c2.5-3 4.8-4.5 7-4.5s4.5 1.5 7 4.5"/><path d="M8.5 15c1.5-1.8 2.7-2.6 3.5-2.6s2 0.8 3.5 2.6"/><circle cx="12" cy="18" r="1.2" fill="currentColor" stroke="none"/></svg>
@@ -471,6 +500,16 @@
       </div>
       <div class="homebar"></div>
       <div class="toast" id="toast" role="status"></div>
+      <div id="pingate" hidden>
+        <div class="brand">Hälsokollen</div>
+        <h1>Ange pinkod</h1>
+        <p class="muted">Med rätt pinkod använder demon riktig AI. Utan pinkod får du exempelsvar.</p>
+        <input id="pinInput" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="Pinkod, fyra siffror" enterkeyhint="go">
+        <p class="pin-msg" id="pinMsg" role="status" aria-live="polite"></p>
+        <button type="button" class="primary" id="pinGo" disabled>Lås upp</button>
+        <button type="button" class="secondary" id="pinSkip">Fortsätt med exempelsvar</button>
+        <p class="hint">Pinkoden frågas varje gång sidan öppnas. Den sparas aldrig i webbläsaren.</p>
+      </div>
     </div>
   </div>
   <script>
@@ -526,6 +565,7 @@
     sim: "Simulera streckkod",
     simEtikett: "Simulera etikett"
   };
+  const API_URL = "https://halsokollen-api.arvinkalak-fde.workers.dev";
   const SALLAD_SCHABLON = { name: "Sallad", amount: 80, per100: { kcal: 25, protein: 1, carbs: 4, fat: 0.25 } };
   const DEMO_PRODUCT = { name: "Felix Béarnaise", per100: { kcal: 370, protein: 4 / 3, carbs: 4, fat: 38 } };
   const DEMO_LABEL = { name: "Simulerad näringsdeklaration", per100: { kcal: 360, protein: 1.2, carbs: 3.5, fat: 37 } };
@@ -1032,6 +1072,8 @@
     weightError: null,
     aiBusy: false,
     aiError: null,
+    aiMode: "example", // "real" | "example"; pinkoden hålls bara i minnet (state.pin)
+    pin: null,
     modal: null,
     seeded: false,
     settingsTab: "goals"
@@ -1535,7 +1577,8 @@
         '<p class="review-total">Totalt: ' + num(tot.kcal) + " kcal</p>" +
         '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>" +
         '<button type="button" class="primary" id="confirmMeal">' + icon("check") + TEXTER.godkann + "</button>" +
-        '<p class="note">' + TEXTER.demo + "</p>" +
+        (state.review.notice ? '<p class="error" style="text-align:center">' + escapeHtml(state.review.notice) + "</p>" : "") +
+        '<p class="note">' + (state.aiMode === "real" ? "Riktig AI · mängder och näringsvärden är uppskattningar." : TEXTER.demo) + "</p>" +
       "</div>"
     );
   }
@@ -1762,7 +1805,7 @@
       "</section>" +
       '<section class="panel">' +
         "<h2>Om demon</h2>" +
-        '<p class="hint">Måltider, vikt och mål sparas lokalt i den här webbläsaren. Måltidstexten tolkas med en enkel regelbaserad modell — ingen data skickas till någon server. Värdena är simulerade uppskattningar. Sallad och små grönsaker blir en schablonrad.</p>' +
+        '<p class="hint">Måltider, vikt och mål sparas lokalt i den här webbläsaren. Utan pinkod tolkas måltidstexten med en enkel regelbaserad modell och ingen data skickas till någon server; värdena är då simulerade uppskattningar. Med rätt pinkod skickas måltidstexten till AI-servern för analys. Sallad och små grönsaker blir en schablonrad.</p>' +
         '<button type="button" class="secondary" id="resetDemo" style="width:100%;margin-top:14px">Återställ exempeldata</button>' +
       "</section>" +
       "</div>"
@@ -2089,9 +2132,85 @@
     return (draft.text || "").trim();
   }
 
+  /* ---- Riktig AI via pinkod ---- */
+  function cleanId(id, used) {
+    let v = String(id == null ? "" : id).replace(/[^A-Za-z0-9_-]/g, "").slice(0, 40);
+    if (!v || used[v]) v = uid();
+    used[v] = true;
+    return v;
+  }
+  function finiteNum(v, max) { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; }
+  function mapServerItems(list) {
+    const used = {};
+    return list.map(function (i) {
+      const per = i.per100 || {};
+      return {
+        id: cleanId(i.id, used),
+        name: String(i.name || "Livsmedel").slice(0, 160),
+        amount: finiteNum(i.amount, 10000),
+        unit: i.unit === "ml" ? "ml" : "g",
+        per100: { kcal: finiteNum(per.kcal, 10000), protein: finiteNum(per.protein, 1000), carbs: finiteNum(per.carbs, 1000), fat: finiteNum(per.fat, 1000) },
+        quantitySource: i.quantitySource === "user" ? "user" : "estimate",
+        quantityExplanation: String(i.quantityExplanation || "").slice(0, 300),
+        nutritionSource: String(i.nutritionSource || TEXTER.uppskattad).slice(0, 40),
+        schablon: false,
+        sourceDetail: String(i.sourceDetail || "").slice(0, 160)
+      };
+    });
+  }
+  function callAi(text) {
+    const ctrl = typeof AbortController === "function" ? new AbortController() : null;
+    const timer = ctrl ? window.setTimeout(function () { ctrl.abort(); }, 60000) : 0;
+    return fetch(API_URL + "/analyze", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Demo-Pin": state.pin || "" },
+      body: JSON.stringify({ description: text, ingredients: [] }),
+      signal: ctrl ? ctrl.signal : undefined
+    }).then(function (res) {
+      return res.json().catch(function () { return {}; }).then(function (body) { return { status: res.status, body: body }; });
+    }).then(function (r) { window.clearTimeout(timer); return r; }, function (e) { window.clearTimeout(timer); throw e; });
+  }
+  function fallbackToExample(text, why) {
+    dropPin();
+    const result = parseMealText(text);
+    state.aiBusy = false;
+    if (result.error) { state.aiError = result.error; render(); return; }
+    state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: result.items, warning: null, notice: why };
+    toast("Exempelsvar används");
+    go("review");
+  }
+  function analyzeWithAi(text) {
+    state.aiBusy = true;
+    state.aiError = null;
+    render();
+    callAi(text).then(function (r) {
+      const b = r.body || {};
+      if (r.status === 200 && typeof b.question === "string" && b.question.trim() && !(b.items || []).length) {
+        state.aiBusy = false; state.aiError = b.question; render(); return;
+      }
+      if (r.status === 200 && Array.isArray(b.items) && b.items.length) {
+        state.aiBusy = false;
+        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: mapServerItems(b.items), warning: null, notice: null };
+        go("review");
+        return;
+      }
+      if (r.status === 429 && b.capReached) { fallbackToExample(text, "Dagens gräns för AI i demon är nådd. Exempelsvar används tills i morgon."); return; }
+      if (r.status === 423) { fallbackToExample(text, "Demon är låst efter för många felaktiga pinkodsförsök. Exempelsvar används."); return; }
+      if (r.status === 401 || r.status === 403 || r.status === 503) { fallbackToExample(text, "Pinkoden kunde inte godkännas. Exempelsvar används."); return; }
+      state.aiBusy = false;
+      state.aiError = (typeof b.error === "string" && b.error) ? b.error : "AI-tjänsten svarade inte. Försök igen.";
+      render();
+    }, function () {
+      state.aiBusy = false;
+      state.aiError = "Kunde inte nå AI-servern. Försök igen, eller byt till exempelsvar via knappen högst upp.";
+      render();
+    });
+  }
+
   function analyzeDraft() {
     const text = analysisText();
     if (!text || state.aiBusy) return;
+    if (state.aiMode === "real" && state.pin) { analyzeWithAi(text); return; }
     state.aiBusy = true;
     state.aiError = null;
     render();
@@ -2108,11 +2227,109 @@
         date: state.mealDraft.date,
         kind: state.mealDraft.kind,
         items: result.items,
-        warning: result.warning || null
+        warning: result.warning || null,
+        notice: null
       };
       if (result.warning) state.aiError = result.warning;
       go("review");
     }, 900);
+  }
+
+  /* ---- Pinskärm ---- */
+  let lockTimer = null, lockUntil = 0, pinBusy = false;
+  function updateChip() {
+    const chip = document.getElementById("aiChip");
+    const real = state.aiMode === "real";
+    chip.classList.toggle("real", real);
+    document.getElementById("aiChipText").textContent = real ? "Riktig AI" : "Exempelsvar";
+    chip.setAttribute("aria-label", real ? "Riktig AI är aktiv" : "Exempelsvar är aktiva. Tryck för att ange pinkod");
+  }
+  function dropPin() { state.pin = null; state.aiMode = "example"; updateChip(); }
+  function fmtWait(sec) {
+    if (sec >= 3600) { const h = Math.floor(sec / 3600), m = Math.ceil((sec % 3600) / 60); return h + " tim " + (m === 60 ? 59 : m) + " min"; }
+    const m = Math.floor(sec / 60), r = sec % 60;
+    return m + ":" + (r < 10 ? "0" : "") + r;
+  }
+  function pinMsg(text, info) {
+    const el = document.getElementById("pinMsg");
+    el.textContent = text || "";
+    el.classList.toggle("info", !!info);
+  }
+  function setLocked(retryAfter) {
+    lockUntil = Date.now() + retryAfter * 1000;
+    window.clearInterval(lockTimer);
+    const input = document.getElementById("pinInput"), go_ = document.getElementById("pinGo");
+    const tick = function () {
+      const left = Math.ceil((lockUntil - Date.now()) / 1000);
+      if (left <= 0) {
+        window.clearInterval(lockTimer); lockUntil = 0;
+        input.disabled = false; pinMsg("Spärren har gått ut. Du kan försöka igen.", true);
+        go_.disabled = input.value.length !== 4; input.focus();
+        return;
+      }
+      input.disabled = true; go_.disabled = true;
+      pinMsg("Låst efter för många felaktiga försök. Försök igen om " + fmtWait(left) + ".");
+    };
+    tick();
+    lockTimer = window.setInterval(tick, 1000);
+  }
+  function openGate() {
+    const gate = document.getElementById("pingate");
+    gate.hidden = false;
+    const input = document.getElementById("pinInput");
+    input.value = "";
+    if (!lockUntil) { input.disabled = false; pinMsg(""); }
+    document.getElementById("pinGo").disabled = true;
+    if (!lockUntil) window.setTimeout(function () { input.focus(); }, 50);
+  }
+  function closeGate() { document.getElementById("pingate").hidden = true; }
+  function submitPin() {
+    const input = document.getElementById("pinInput"), btn = document.getElementById("pinGo");
+    const pin = input.value;
+    if (pinBusy || lockUntil || !/^\d{4}$/.test(pin)) return;
+    pinBusy = true; btn.disabled = true; input.disabled = true;
+    pinMsg("Kontrollerar…", true);
+    fetch(API_URL + "/demo-pin", { method: "POST", headers: { "X-Demo-Pin": pin } })
+      .then(function (res) { return res.json().catch(function () { return {}; }).then(function (b) { return { status: res.status, body: b }; }); })
+      .then(function (r) {
+        pinBusy = false;
+        const b = r.body || {};
+        if (r.status === 200 && b.ok) {
+          state.pin = pin; state.aiMode = "real"; updateChip(); input.value = ""; pinMsg("");
+          closeGate();
+          toast(b.capRemaining != null ? "Riktig AI aktiv · " + b.capRemaining + " analyser kvar idag" : "Riktig AI aktiv");
+          return;
+        }
+        input.value = ""; input.disabled = false;
+        if (r.status === 423) { setLocked(Math.max(1, Number(b.retryAfter) || 300)); return; }
+        if (r.status === 401) {
+          const left = Number(b.attemptsLeft);
+          pinMsg("Fel pinkod. " + (Number.isFinite(left) ? left + " försök kvar." : "Försök igen."));
+        } else {
+          pinMsg("Pinkoden kunde inte kontrolleras just nu. Du kan fortsätta med exempelsvar.");
+        }
+        input.focus();
+      }, function () {
+        pinBusy = false; input.disabled = false; input.value = "";
+        pinMsg("Kunde inte nå servern. Kontrollera uppkopplingen eller fortsätt med exempelsvar.");
+      });
+  }
+  function setupGate(skip) {
+    const input = document.getElementById("pinInput");
+    updateChip();
+    input.addEventListener("input", function () {
+      input.value = input.value.replace(/\D/g, "").slice(0, 4);
+      document.getElementById("pinGo").disabled = input.value.length !== 4 || !!lockUntil || pinBusy;
+      if (input.value.length === 4) submitPin();
+    });
+    input.addEventListener("keydown", function (e) { if (e.key === "Enter") submitPin(); });
+    document.getElementById("pinGo").addEventListener("click", submitPin);
+    document.getElementById("pinSkip").addEventListener("click", function () { dropPin(); closeGate(); });
+    document.getElementById("aiChip").addEventListener("click", function () {
+      if (state.aiMode === "real") { toast("Riktig AI är aktiv"); return; }
+      openGate();
+    });
+    if (!skip) openGate();
   }
 
   function confirmMeal() {
@@ -2255,6 +2472,7 @@
         state.view = "review";
       }
     }
+    setupGate(!!shot);
     render();
   }
 
