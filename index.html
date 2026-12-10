@@ -1075,7 +1075,6 @@
     aiMode: "example", // "real" | "example"; pinkoden hålls bara i minnet (state.pin)
     pin: null,
     modal: null,
-    seeded: false,
     settingsTab: "goals"
   };
 
@@ -1113,7 +1112,6 @@
       state.weights = data.weights;
       if (data.appearance) state.appearance = data.appearance;
       if (data.goals) applyGoals(data.goals);
-      state.seeded = !!data.seeded;
       return true;
     } catch (e) {
       return false;
@@ -1126,8 +1124,7 @@
         meals: state.meals,
         weights: state.weights,
         appearance: state.appearance,
-        goals: { calories: GOALS.calories, protein: GOALS.protein, carbs: GOALS.carbs, fat: GOALS.fat, startWeight: GOALS.startWeight, targetWeight: GOALS.targetWeight, steps: GOALS.steps },
-        seeded: true
+        goals: { calories: GOALS.calories, protein: GOALS.protein, carbs: GOALS.carbs, fat: GOALS.fat, startWeight: GOALS.startWeight, targetWeight: GOALS.targetWeight, steps: GOALS.steps }
       }));
     } catch (e) { /* private mode etc. */ }
   }
@@ -1321,7 +1318,7 @@
     let bars = "";
     weekDays.forEach(function (d, i) {
       const h = d.cal > 0 ? Math.max(3, Math.round((d.cal / scale) * 45)) : 3;
-      const color = d.today && d.cal > 0 ? "background:var(--kk-green)" : (d.cal > 0 ? "" : "");
+      const color = d.today && d.cal > 0 ? "background:var(--kk-green)" : "";
       bars += '<div class="bar-col"><div class="bar" style="height:' + h + "px;" + color + '"></div>' + WEEKDAYS_NARROW[i] + "</div>";
     });
 
@@ -1698,7 +1695,6 @@
       const order = { Frukost: 1, Lunch: 2, Middag: 3, Mellanmål: 4 };
       list.sort(function (a, b) { return (order[a.kind] || 9) - (order[b.kind] || 9); });
       const total = list.reduce(function (s, m) { return s + m.calories; }, 0);
-      const hasEx = list.some(function (m) { return m.example; });
       const rows = list.map(function (m) {
         return '<div class="listrow">' +
           '<div class="row"><span>' + escapeHtml(m.name) + "</span><span>" + num(m.calories) + " kcal</span></div>" +
@@ -1707,7 +1703,6 @@
         "</div>";
       }).join("");
       return '<section class="panel"><div class="row"><h2>' + formatHistoryDay(day) + "</h2><span>" + num(total) + " kcal</span></div>" +
-        (hasEx && list.every(function (m) { return m.example; }) ? "" : "") +
         rows + "</section>";
     }).join("");
     return '<p class="muted">Dina registreringar</p><h1>Historik</h1>' +
@@ -1779,6 +1774,8 @@
   }
   function renderSettingsApp() {
     const theme = state.appearance;
+    const hasExampleEntries = state.meals.some(function (meal) { return meal.example; }) ||
+      state.weights.some(function (weight) { return weight.example; });
     const opt = function (value, label) {
       return '<button type="button" class="meal-btn' + (theme === value ? " selected" : "") + '" data-appearance="' + value + '">' + label + (theme === value ? icon("check", 14) : "") + "</button>";
     };
@@ -1794,9 +1791,8 @@
       "</section>" +
       '<section class="panel">' +
         "<h2>AI-anslutning</h2>" +
-        '<p class="hint">I den här webbdemon tolkas måltider lokalt. Ingen anslutningskod behövs, och ingen data skickas till någon server. Sallad slås ihop till en schablon. Övriga rader är uppskattningar.</p>' +
-        '<div class="listrow row"><span>Anslutning</span><span class="muted">Lokal demo</span></div>' +
-        '<p class="hint">En riktig AI-anslutning kan läggas till här senare.</p>' +
+        '<p class="hint" id="settingsAiMode">' + aiModeStatus() + '</p>' +
+        '<p class="hint">Med Exempelsvar tolkas måltidstexten i webbläsaren. Med Riktig AI skickas måltidstexten via Cloudflare till OpenAI för analys.</p>' +
       "</section>" +
       '<section class="panel">' +
         '<div class="listrow">Favoritmåltider<span class="muted" style="float:right">Kommer senare</span></div>' +
@@ -1805,8 +1801,8 @@
       "</section>" +
       '<section class="panel">' +
         "<h2>Om demon</h2>" +
-        '<p class="hint">Måltider, vikt och mål sparas lokalt i den här webbläsaren. Utan pinkod tolkas måltidstexten med en enkel regelbaserad modell och ingen data skickas till någon server; värdena är då simulerade uppskattningar. Med rätt pinkod skickas måltidstexten till AI-servern för analys. Sallad och små grönsaker blir en schablonrad.</p>' +
-        '<button type="button" class="secondary" id="resetDemo" style="width:100%;margin-top:14px">Återställ exempeldata</button>' +
+        '<p class="hint">Måltider, vikt och mål sparas i den här webbläsaren.</p>' +
+        (hasExampleEntries ? '<button type="button" class="secondary" id="clearExampleEntries" style="width:100%;margin-top:14px">Rensa exempelposter</button>' : '') +
       "</section>" +
       "</div>"
     );
@@ -2103,18 +2099,19 @@
         render();
       });
     });
-    click("resetDemo", function () {
+    click("clearExampleEntries", function () {
       state.modal = {
-        title: "Återställ exempeldata?",
-        body: "Dina egna registreringar i den här webbläsaren tas bort och exempeldatan läggs tillbaka.",
-        confirm: "Återställ",
+        title: "Rensa exempelposter?",
+        body: "Exempelmåltider och exempelvikter tas bort. Dina egna registreringar och mål sparas.",
+        confirm: "Rensa exempelposter",
         cancel: "Avbryt",
         onConfirm: function () {
-          const ex = exampleData();
-          state.meals = ex.meals;
-          state.weights = ex.weights;
+          const currentWeight = weightOn(state.weightDate);
+          if (currentWeight && currentWeight.example) state.weightValue = "";
+          state.meals = state.meals.filter(function (meal) { return !meal.example; });
+          state.weights = state.weights.filter(function (weight) { return !weight.example; });
           save();
-          toast("Exempeldata återställd");
+          toast("Exempelposter rensade");
           go("overview");
         }
       };
@@ -2237,12 +2234,15 @@
 
   /* ---- Pinskärm ---- */
   let lockTimer = null, lockUntil = 0, pinBusy = false;
+  function aiModeStatus() { return state.aiMode === "real" ? "Riktig AI är aktiv" : "Exempelsvar är aktiva"; }
   function updateChip() {
     const chip = document.getElementById("aiChip");
     const real = state.aiMode === "real";
     chip.classList.toggle("real", real);
     document.getElementById("aiChipText").textContent = real ? "Riktig AI" : "Exempelsvar";
-    chip.setAttribute("aria-label", real ? "Riktig AI är aktiv" : "Exempelsvar är aktiva. Tryck för att ange pinkod");
+    const settingsMode = document.getElementById("settingsAiMode");
+    if (settingsMode) settingsMode.textContent = aiModeStatus();
+    chip.setAttribute("aria-label", aiModeStatus() + (real ? "" : ". Tryck för att ange pinkod"));
   }
   function dropPin() { state.pin = null; state.aiMode = "example"; updateChip(); }
   function fmtWait(sec) {
@@ -2443,7 +2443,6 @@
       const ex = exampleData();
       state.meals = ex.meals;
       state.weights = ex.weights;
-      state.seeded = true;
       save();
     }
     const existingToday = weightOn(isoDay(new Date()));
