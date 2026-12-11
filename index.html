@@ -344,6 +344,10 @@
     }
     .text-link { border: 0; background: transparent; color: var(--kk-green); font-size: 12px; font-weight: 650; padding: 6px 4px; }
     .off-note { color: #84baff; font-size: 12px; font-weight: 500; }
+    .grain-basis { display: flex; gap: 6px; margin: 8px 0; }
+    .grain-basis button { flex: 1; min-height: 36px; border: 1px solid var(--kk-line); border-radius: 9px; color: var(--kk-text); background: var(--kk-secondary); font-size: 13px; font-weight: 650; }
+    .grain-basis button[aria-pressed="true"] { background: #28694b; border-color: #28694b; color: #fff; }
+    .grain-basis button:disabled { opacity: .48; }
     .food-nutrition { border-top: 1px solid var(--kk-line); margin-top: 8px; padding: 10px 0 4px; text-align: center; }
     .food-kcal { font-size: 20px; font-weight: 700; }
     .food-energy-bar { display: flex; height: 7px; margin: 8px 14px 12px; overflow: hidden; border-radius: 999px; background: var(--kk-track); }
@@ -1056,7 +1060,27 @@
     };
   }
 
+  function needsGrainBasis(item) {
+    return !!item.grainBasis && !item.grainBasis.selected;
+  }
+  function selectGrainBasis(item, key) {
+    const option = item.grainBasis?.options[key];
+    if (!option) return;
+    item.grainBasis.selected = key;
+    applyPer100(item, option.per100, "Livsmedelsverket", option.sourceDetail);
+  }
+  function renderGrainBasis(item) {
+    if (!item.grainBasis) return "";
+    return '<div class="grain-basis" role="group" aria-label="Kokt eller torrt för ' + escapeHtml(item.name) + '">' +
+      [["cooked", "Kokt"], ["dry", "Torrt"]].map(function ([key, label]) {
+        const available = !!item.grainBasis.options[key];
+        return '<button type="button" data-grain-basis="' + key + '" aria-pressed="' + (item.grainBasis.selected === key) + '"' +
+          (available ? '' : ' disabled title="Näringsvärden saknas för det här valet"') + '>' + label + '</button>';
+      }).join("") + '</div>';
+  }
+
   function itemTotals(item) {
+    if (needsGrainBasis(item)) return { kcal: 0, protein: 0, carbs: 0, fat: 0 };
     const f = item.amount / 100;
     return {
       kcal: item.per100.kcal * f,
@@ -1444,6 +1468,7 @@
     const item = state.review.items.find(function (it) { return it.id === state.scanItemId; });
     if (!item) return;
     applyPer100(item, produkt.per100, kalla, produkt.name);
+    delete item.grainBasis;
     state.updatedId = item.id;
     state.scanItemId = null;
     state.view = "review";
@@ -1582,20 +1607,23 @@
     if (!r) return renderRegister();
     if (state.scanItemId) return renderRowScan();
     const items = r.items;
+    const pendingBasis = items.some(needsGrainBasis);
     const tot = sumItems(items);
     const rows = items.map(function (it) {
       const t = itemTotals(it);
-      const kalla = it.nutritionSource || TEXTER.uppskattad;
+      const pending = needsGrainBasis(it);
+      const kalla = pending ? "Källa" : it.nutritionSource || TEXTER.uppskattad;
       const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
-      const detail = it.sourceDetail ? '<p class="muted">' + escapeHtml(it.sourceDetail) + "</p>" : "";
+      const detail = !pending && it.sourceDetail ? '<p class="muted">' + escapeHtml(it.sourceDetail) + "</p>" : "";
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
         '<div class="row"><div><h3>' + escapeHtml(it.name) + '</h3>' + detail + '</div>' +
           '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
         '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
           '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + '</span></div></div>' +
+        renderGrainBasis(it) +
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions"><button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
-        '<div class="food-nutrition">' + renderFoodNutrition(t) + '</div>' +
+        '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
     }).join("");
     return (
@@ -1609,9 +1637,9 @@
       '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px"' + (r.addBusy || !r.addText?.trim() ? " disabled" : "") + '>' + (r.addBusy ? "Analyserar tillägg…" : "Lägg till") + '</button>' +
       (r.addError ? '<p class="error" role="alert">' + escapeHtml(r.addError) + '</p>' : '') +
       '<div class="review-footer">' +
-        '<p class="review-total">Totalt: ' + num(tot.kcal) + " kcal</p>" +
-        '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>" +
-        '<button type="button" class="primary" id="confirmMeal"' + (r.addBusy ? " disabled" : "") + '>' + icon("check") + TEXTER.godkann + "</button>" +
+        '<p class="review-total">Totalt: ' + (pendingBasis ? '—' : num(tot.kcal) + ' kcal') + '</p>' +
+        (pendingBasis ? '' : '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>") +
+        '<button type="button" class="primary" id="confirmMeal"' + (r.addBusy || pendingBasis ? " disabled" : "") + '>' + icon("check") + TEXTER.godkann + "</button>" +
         (state.review.notice ? '<p class="error" style="text-align:center">' + escapeHtml(state.review.notice) + "</p>" : "") +
         '<p class="note">' + (state.aiMode === "real" ? "Riktig AI · mängder och näringsvärden är uppskattningar." : TEXTER.demo) + "</p>" +
       "</div>"
@@ -2018,6 +2046,18 @@
         appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla);
       });
     });
+    main.querySelectorAll("[data-grain-basis]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const id = button.closest(".foodcard").getAttribute("data-item");
+        const item = state.review.items.find(function (it) { return it.id === id; });
+        if (!item) return;
+        const key = button.getAttribute("data-grain-basis");
+        selectGrainBasis(item, key);
+        render();
+        const card = Array.from(main.querySelectorAll(".foodcard")).find(function (node) { return node.getAttribute("data-item") === id; });
+        card?.querySelector('[data-grain-basis="' + key + '"]')?.focus();
+      });
+    });
     main.querySelectorAll("[data-remove]").forEach(function (b) {
       b.addEventListener("click", function () {
         if (!state.review) return;
@@ -2068,7 +2108,8 @@
         const qty = row && row.querySelector(".qty");
         const macros = row && row.querySelector(".food-nutrition");
         if (qty) qty.textContent = item.quantityExplanation;
-        if (macros) macros.innerHTML = renderFoodNutrition(t);
+        if (macros && !needsGrainBasis(item)) macros.innerHTML = renderFoodNutrition(t);
+        if (state.review.items.some(needsGrainBasis)) return;
         const totalEl = main.querySelector(".review-total");
         if (totalEl) totalEl.textContent = "Totalt: " + num(tot.kcal) + " kcal";
         const macroEl = main.querySelector(".review-macros");
@@ -2225,7 +2266,21 @@
         schablon: false,
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
-      return correctCountedAmount(item, description, list.length);
+      const corrected = correctCountedAmount(item, description, list.length);
+      if (corrected.unit !== "g" || !i.grainBasis?.options) return corrected;
+      const options = {};
+      for (const key of ["cooked", "dry"]) {
+        const option = i.grainBasis.options[key];
+        if (option?.per100 && ["kcal", "protein", "carbs", "fat"].every(function (nutrient) {
+          return Number.isFinite(option.per100[nutrient]) && option.per100[nutrient] >= 0;
+        })) {
+          options[key] = { per100: option.per100, sourceDetail: String(option.sourceDetail || "").slice(0, 160) };
+        }
+      }
+      if (!options.cooked && !options.dry) return corrected;
+      corrected.grainBasis = { selected: null, options: options };
+      if (i.grainBasis.selected === "cooked" || i.grainBasis.selected === "dry") selectGrainBasis(corrected, i.grainBasis.selected);
+      return corrected;
     });
   }
   function callAi(text) {
@@ -2451,7 +2506,7 @@
   }
 
   function confirmMeal() {
-    if (!state.review || state.review.addBusy || !state.review.items.length) return;
+    if (!state.review || state.review.addBusy || !state.review.items.length || state.review.items.some(needsGrainBasis)) return;
     const items = state.review.items;
     for (let i = 0; i < items.length; i++) {
       if (!(items[i].amount > 0)) {
