@@ -1605,12 +1605,13 @@
       '<p class="hint" style="margin-bottom:10px">' + TEXTER.hint + "</p>" +
       rows +
       '<label for="addRowText">Lägg till rad</label>' +
-      '<input id="addRowText" type="text" placeholder="Till exempel ris" aria-label="Nytt livsmedel">' +
-      '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px">Lägg till</button>' +
+      '<input id="addRowText" type="text" placeholder="Till exempel ris" aria-label="Nytt livsmedel" value="' + escapeHtml(r.addText || "") + '"' + (r.addBusy ? " disabled" : "") + '>' +
+      '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px"' + (r.addBusy || !r.addText?.trim() ? " disabled" : "") + '>' + (r.addBusy ? "Analyserar tillägg…" : "Lägg till") + '</button>' +
+      (r.addError ? '<p class="error" role="alert">' + escapeHtml(r.addError) + '</p>' : '') +
       '<div class="review-footer">' +
         '<p class="review-total">Totalt: ' + num(tot.kcal) + " kcal</p>" +
         '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>" +
-        '<button type="button" class="primary" id="confirmMeal">' + icon("check") + TEXTER.godkann + "</button>" +
+        '<button type="button" class="primary" id="confirmMeal"' + (r.addBusy ? " disabled" : "") + '>' + icon("check") + TEXTER.godkann + "</button>" +
         (state.review.notice ? '<p class="error" style="text-align:center">' + escapeHtml(state.review.notice) + "</p>" : "") +
         '<p class="note">' + (state.aiMode === "real" ? "Riktig AI · mängder och näringsvärden är uppskattningar." : TEXTER.demo) + "</p>" +
       "</div>"
@@ -2024,18 +2025,17 @@
         render();
       });
     });
-    click("addRow", function () {
-      const field = document.getElementById("addRowText");
-      const text = field ? field.value.trim() : "";
-      if (!text || !state.review) return;
-      const result = parseMealText(text);
-      if (!result.items || !result.items.length) {
-        toast(result.error || "Kunde inte lägga till raden");
-        return;
-      }
-      state.review.items = state.review.items.concat(result.items);
-      render();
-    });
+    const addRowText = document.getElementById("addRowText");
+    if (addRowText) {
+      addRowText.addEventListener("input", function () {
+        state.review.addText = addRowText.value;
+        document.getElementById("addRow").disabled = !addRowText.value.trim();
+      });
+      addRowText.addEventListener("keydown", function (event) {
+        if (event.key === "Enter" && !event.isComposing) addReviewItems();
+      });
+    }
+    click("addRow", addReviewItems);
     const amountField = document.getElementById("amountField");
     if (amountField) {
       amountField.addEventListener("input", function () {
@@ -2240,6 +2240,51 @@
       return res.json().catch(function () { return {}; }).then(function (body) { return { status: res.status, body: body }; });
     }).then(function (r) { window.clearTimeout(timer); return r; }, function (e) { window.clearTimeout(timer); throw e; });
   }
+  async function addReviewItems() {
+    const review = state.review;
+    const text = review?.addText?.trim();
+    if (!text || review.addBusy) return;
+
+    const realAi = state.aiMode === "real" && state.pin;
+    review.addError = null;
+    review.addBusy = true;
+    if (realAi) render();
+    try {
+      let items;
+      if (realAi) {
+        const { status, body } = await callAi(text);
+        if (state.review !== review || state.view !== "review") return;
+        if (status !== 200 || !Array.isArray(body.items) || !body.items.length) {
+          review.addError = body.question?.trim() || body.error || "AI kunde inte tolka tillägget. Försök igen.";
+          if ([401, 403, 423].includes(status)) dropPin();
+          return;
+        }
+        items = mapServerItems(body.items, text);
+      } else {
+        const result = parseMealText(text);
+        if (!result.items?.length) {
+          review.addError = result.error || "Kunde inte lägga till livsmedlet.";
+          return;
+        }
+        items = result.items;
+      }
+
+      const ids = new Set(review.items.map(function (item) { return item.id; }));
+      for (const item of items) {
+        while (ids.has(item.id)) item.id = uid();
+        ids.add(item.id);
+      }
+      review.items.push(...items);
+      review.description = review.description ? review.description + ", " + text : text;
+      review.addText = "";
+    } catch (error) {
+      if (state.review === review) review.addError = "Kunde inte analysera tillägget. Försök igen.";
+    } finally {
+      review.addBusy = false;
+      if (state.view === "review" && state.review === review && !state.scanItemId) render();
+    }
+  }
+
   function fallbackToExample(text, why) {
     dropPin();
     const result = parseMealText(text);
@@ -2406,7 +2451,7 @@
   }
 
   function confirmMeal() {
-    if (!state.review || !state.review.items.length) return;
+    if (!state.review || state.review.addBusy || !state.review.items.length) return;
     const items = state.review.items;
     for (let i = 0; i < items.length; i++) {
       if (!(items[i].amount > 0)) {
