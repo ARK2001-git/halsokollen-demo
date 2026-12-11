@@ -344,6 +344,26 @@
     }
     .text-link { border: 0; background: transparent; color: var(--kk-green); font-size: 12px; font-weight: 650; padding: 6px 4px; }
     .off-note { color: #84baff; font-size: 12px; font-weight: 500; }
+    .food-nutrition { padding: 2px 0 10px; text-align: center; }
+    .food-kcal { font-size: 20px; font-weight: 700; }
+    .food-energy-bar { display: flex; height: 7px; margin: 8px 14px 12px; overflow: hidden; border-radius: 999px; background: var(--kk-track); }
+    .food-energy-bar span { flex-basis: 0; background: var(--segment); }
+    .food-nutrients { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; font-size: 11px; }
+    .food-nutrients strong { display: block; color: var(--segment-text, var(--segment)); font-size: 14px; }
+    .food-protein { --segment: #7dcea0; }
+    .food-carbs { --segment: #84baff; }
+    .food-fat { --segment: #eac76a; }
+    #phone[data-theme="light"] .food-protein { --segment-text: #246b49; }
+    #phone[data-theme="light"] .food-carbs { --segment-text: #2a5ea8; }
+    #phone[data-theme="light"] .food-fat { --segment-text: #805d0f; }
+    .food-amount, .food-source { border-top: 1px solid var(--kk-line); padding-top: 8px; margin-top: 5px; }
+    .food-amount strong { font-size: 12px; }
+    .food-amount .qty { margin-top: 3px; }
+    .food-source summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; cursor: pointer; list-style: none; }
+    .food-source summary::-webkit-details-marker { display: none; }
+    .food-source-label { color: #62b58e; font-size: 12px; font-weight: 650; }
+    .food-source-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 2px; }
+    #phone[data-theme="light"] .food-source-label { color: #246b49; }
     .review-footer {
       position: sticky; bottom: 0; background: var(--kk-bg); padding: 8px 0 4px;
     }
@@ -1540,6 +1560,23 @@
     );
   }
 
+  function renderFoodNutrition(totals) {
+    const nutrients = [
+      { key: "protein", label: "Protein", grams: totals.protein, energy: totals.protein * 4 },
+      { key: "carbs", label: "Kolhydrater", grams: totals.carbs, energy: totals.carbs * 4 },
+      { key: "fat", label: "Fett", grams: totals.fat, energy: totals.fat * 9 }
+    ];
+    const segments = nutrients.filter(function (nutrient) { return nutrient.energy > 0; }).map(function (nutrient) {
+      return '<span class="food-' + nutrient.key + '" style="flex-grow:' + nutrient.energy + '"></span>';
+    }).join("");
+    const values = nutrients.map(function (nutrient) {
+      return '<div class="food-' + nutrient.key + '"><strong>' + dec(nutrient.grams) + ' g</strong>' + nutrient.label + '</div>';
+    }).join("");
+    return '<p class="food-kcal">' + num(totals.kcal) + ' kcal</p>' +
+      '<div class="food-energy-bar" aria-hidden="true">' + segments + '</div>' +
+      '<div class="food-nutrients">' + values + '</div>';
+  }
+
   function renderReview() {
     const r = state.review;
     if (!r) return renderRegister();
@@ -1552,13 +1589,13 @@
       const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
       const detail = it.sourceDetail ? '<p class="muted">' + escapeHtml(it.sourceDetail) + "</p>" : "";
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
-        '<div class="row"><div><h3>' + escapeHtml(it.name) + "</h3>" + detail + "</div>" +
-          '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + "</span>" +
-          '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div></div>' +
-        '<p class="qty muted">' + escapeHtml(it.quantityExplanation) + "</p>" +
-        '<p class="macros">' + num(t.kcal) + " kcal · Protein " + dec(t.protein) + "\u00a0g · Kolhydrater " + dec(t.carbs) + "\u00a0g · Fett " + dec(t.fat) + "\u00a0g</p>" +
-        '<div class="row" style="margin-top:6px"><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + "</span>" + off + "</div>" +
-        '<div class="row" style="margin-top:8px"><button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + "</button></div>" +
+        '<div class="row"><div><h3>' + escapeHtml(it.name) + '</h3>' + detail + '</div>' +
+          '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
+        '<div class="food-nutrition">' + renderFoodNutrition(t) + '</div>' +
+        '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
+          '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + '</span></div></div>' +
+        '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
+          '<div class="food-source-actions"><button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
       "</article>";
     }).join("");
     return (
@@ -2029,9 +2066,9 @@
         const row = inp.closest(".foodcard");
         const t = itemTotals(item);
         const qty = row && row.querySelector(".qty");
-        const macros = row && row.querySelector(".macros");
+        const macros = row && row.querySelector(".food-nutrition");
         if (qty) qty.textContent = item.quantityExplanation;
-        if (macros) macros.textContent = num(t.kcal) + " kcal · Protein " + dec(t.protein) + "\u00a0g · Kolhydrater " + dec(t.carbs) + "\u00a0g · Fett " + dec(t.fat) + "\u00a0g";
+        if (macros) macros.innerHTML = renderFoodNutrition(t);
         const totalEl = main.querySelector(".review-total");
         if (totalEl) totalEl.textContent = "Totalt: " + num(tot.kcal) + " kcal";
         const macroEl = main.querySelector(".review-macros");
