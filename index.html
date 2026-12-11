@@ -344,7 +344,7 @@
     }
     .text-link { border: 0; background: transparent; color: var(--kk-green); font-size: 12px; font-weight: 650; padding: 6px 4px; }
     .off-note { color: #84baff; font-size: 12px; font-weight: 500; }
-    .food-nutrition { padding: 2px 0 10px; text-align: center; }
+    .food-nutrition { border-top: 1px solid var(--kk-line); margin-top: 8px; padding: 10px 0 4px; text-align: center; }
     .food-kcal { font-size: 20px; font-weight: 700; }
     .food-energy-bar { display: flex; height: 7px; margin: 8px 14px 12px; overflow: hidden; border-radius: 999px; background: var(--kk-track); }
     .food-energy-bar span { flex-basis: 0; background: var(--segment); }
@@ -1591,11 +1591,11 @@
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
         '<div class="row"><div><h3>' + escapeHtml(it.name) + '</h3>' + detail + '</div>' +
           '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
-        '<div class="food-nutrition">' + renderFoodNutrition(t) + '</div>' +
         '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
           '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + '</span></div></div>' +
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions"><button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
+        '<div class="food-nutrition">' + renderFoodNutrition(t) + '</div>' +
       "</article>";
     }).join("");
     return (
