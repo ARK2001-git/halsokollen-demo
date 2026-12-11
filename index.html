@@ -2137,11 +2137,46 @@
     return v;
   }
   function finiteNum(v, max) { const n = Number(v); return Number.isFinite(n) && n >= 0 && n <= max ? n : 0; }
-  function mapServerItems(list) {
+  function correctCountedAmount(item, description, itemCount) {
+    const countPattern = /(\d+(?:[.,]\d+)?)\s+(?:(?:små|liten|stora|stor|medelstora|tunna|tjocka)\s+)?(skål(?:ar)?|skivor|skiva|glas|portioner|portion|bitar|bit|stycken|styck|st)\b/iu;
+    const parts = description.split(/,(?!\d)|[;\n]|\s+och\s+/iu);
+    const nameWords = item.name.toLowerCase().match(/\p{L}{3,}/gu) || [];
+    const counted = parts.filter(function (part) {
+      const count = part.match(countPattern);
+      return count && parseNum(count[1]) === item.amount && !explicitAmounts(part).length;
+    });
+    const matched = counted.filter(function (part) {
+      const words = part.toLowerCase().match(/\p{L}+/gu) || [];
+      return nameWords.some(function (word) { return words.includes(word); });
+    });
+    const part = matched.length === 1 ? matched[0] : itemCount === 1 && counted.length === 1 && parts.length === 1 ? counted[0] : null;
+    if (!part || item.amount <= 0) return item;
+
+    const label = part.match(countPattern)[2].toLowerCase();
+    const details = item.quantityExplanation;
+    const eachMatch = details.match(/(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s*(?:per\s+|\/\s*)(?:\p{L}+)/iu) ||
+      details.match(/(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s*(?:styck|vardera)\b/iu) ||
+      details.match(/(?:à|×)\s*(?:ca\.?\s*|cirka\s+|≈\s*)?(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\b/iu);
+    const bread = /^skiv(?:a|or)$/.test(label) && /bröd/iu.test(item.name) ? findFood(item.name) : null;
+    if (!eachMatch && !bread?.piece) return item;
+    const statedUnit = eachMatch ? unitFromToken(eachMatch[2]) : bread.u;
+    const statedAmount = eachMatch ? parseNum(eachMatch[1]) : bread.piece;
+    const unit = statedUnit === "g" ? "g" : "ml";
+    const each = unit === "g" ? statedAmount : toMl(statedAmount, statedUnit);
+    const amount = item.amount * each;
+    if (!(each > 0) || amount > 10000) return item;
+    return Object.assign(item, {
+      amount: amount,
+      unit: unit,
+      quantitySource: "estimate",
+      quantityExplanation: "≈ " + item.amount.toLocaleString("sv-SE") + " " + label + " × " + each.toLocaleString("sv-SE") + " " + unit
+    });
+  }
+  function mapServerItems(list, description) {
     const used = {};
     return list.map(function (i) {
       const per = i.per100 || {};
-      return {
+      const item = {
         id: cleanId(i.id, used),
         name: String(i.name || "Livsmedel").slice(0, 160),
         amount: finiteNum(i.amount, 10000),
@@ -2153,6 +2188,7 @@
         schablon: false,
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
+      return correctCountedAmount(item, description, list.length);
     });
   }
   function callAi(text) {
@@ -2187,7 +2223,7 @@
       }
       if (r.status === 200 && Array.isArray(b.items) && b.items.length) {
         state.aiBusy = false;
-        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: mapServerItems(b.items), warning: null, notice: null };
+        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: mapServerItems(b.items, text), warning: null, notice: null };
         go("review");
         return;
       }
