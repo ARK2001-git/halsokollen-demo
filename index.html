@@ -1614,9 +1614,8 @@
       const pending = needsGrainBasis(it);
       const kalla = pending ? "Källa" : it.nutritionSource || TEXTER.uppskattad;
       const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
-      const detail = !pending && it.sourceDetail ? '<p class="muted">' + escapeHtml(it.sourceDetail) + "</p>" : "";
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
-        '<div class="row"><div><h3>' + escapeHtml(it.name) + '</h3>' + detail + '</div>' +
+        '<div class="row"><h3>' + escapeHtml(it.name) + '</h3>' +
           '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
         '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
           '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(String(it.amount).replace(".", ",")) + '" aria-label="Mängd för ' + escapeHtml(it.name) + '"><span>' + escapeHtml(it.unit) + '</span></div></div>' +
