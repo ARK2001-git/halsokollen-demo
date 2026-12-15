@@ -3205,8 +3205,7 @@
   };
   const API_URL = "https://halsokollen-api.arvinkalak-fde.workers.dev";
   const SALLAD_SCHABLON = { name: "Sallad", amount: 80, per100: { kcal: 25, protein: 1, carbs: 4, fat: 0.25 } };
-  const DEMO_PRODUCT = { name: "Felix Béarnaise", per100: { kcal: 370, protein: 4 / 3, carbs: 4, fat: 38 } };
-  const DEMO_LABEL = { name: "Simulerad näringsdeklaration", per100: { kcal: 360, protein: 1.2, carbs: 3.5, fat: 37 } };
+    const DEMO_LABEL = { name: "Simulerad näringsdeklaration", per100: { kcal: 360, protein: 1.2, carbs: 3.5, fat: 37 } };
   const WEEKDAYS_NARROW = ["M", "T", "O", "T", "F", "L", "S"];
   const WEEKDAYS_SHORT = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
   const MONTHS = ["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"];
@@ -4083,6 +4082,8 @@
     applyPer100(item, produkt.per100, kalla, produkt.name);
     delete item.catalogFoodId;
     delete item.catalogVersion;
+    delete item.offBarcode;
+    delete item.offOptions;
     delete item.grainBasis;
     state.updatedId = item.id;
     state.scanItemId = null;
@@ -4150,6 +4151,8 @@
     item.sourceDetail = food.name;
     item.catalogFoodId = food.id;
     item.catalogVersion = foodCatalog.version;
+    delete item.offBarcode;
+    delete item.offOptions;
     item.schablon = false;
     delete item.grainBasis;
   }
@@ -4315,17 +4318,212 @@
     );
   }
 
+  const OFF_URL = "https://halsokollen-catalog.arvinkalak-fde.workers.dev/v1";
+  let offCatalogRequest;
+  const offBasisRequests = new Map();
+  let barcodeCamera;
+
+  async function catalogJSON(path) {
+    const response = await fetch(OFF_URL + path, { signal: AbortSignal.timeout(6500) });
+    if (!response.ok) throw new Error("Open Food Facts är tillfälligt otillgängligt.");
+    return response.json();
+  }
+
+  function loadOffCatalog() {
+    if (!offCatalogRequest) {
+      offCatalogRequest = catalogJSON("/sweden.json").then(function (data) {
+        if (data.countryTag !== "en:sweden" || !Array.isArray(data.products)) throw new Error("Produktlistan kunde inte läsas.");
+        const index = data.products.filter(function (food) { return !food.obsolete; }).map(function (food) {
+          return { food, name: foodSearchKey(food.name || ""), brand: foodSearchKey(food.brand || "") };
+        });
+        return { index, byBarcode: new Map(index.map(function (row) { return [row.food.barcode, row.food]; })) };
+      }).catch(function (error) { offCatalogRequest = null; throw error; });
+    }
+    return offCatalogRequest;
+  }
+
+  function completeOff(food) {
+    return ["kcal", "protein", "carbs", "fat"].every(function (key) {
+      return Number.isFinite(food.per100?.[key]) && food.per100[key] >= 0;
+    });
+  }
+
+  function findOffProducts(catalog, input) {
+    const query = foodSearchKey(input);
+    if (query.length < 3) return [];
+    const words = query.split(" ");
+    const hits = catalog.index.filter(function (row) {
+      const match = (" " + row.name + " " + row.brand + " ");
+      return row.name && words.every(function (word) { return match.includes(" " + word + " "); });
+    });
+    function rank(row) {
+      if (row.name === query) return 0;
+      if (row.name.startsWith(query + " ")) return 1;
+      return 2;
+    }
+    return hits.sort(function (a, b) {
+      return Number(completeOff(b.food)) - Number(completeOff(a.food)) || rank(a) - rank(b) ||
+        (b.food.sourceModifiedAt || 0) - (a.food.sourceModifiedAt || 0);
+    }).slice(0, 10).map(function (row) { return row.food; });
+  }
+
+  function offBasis(food) {
+    const known = food.basis === "100g" ? "g" : food.basis === "100ml" ? "ml" : null;
+    if (known) return Promise.resolve({ basis: known, packageAmount: null });
+    if (!/^(?:\d{8}|\d{12,14})$/.test(food.barcode)) return Promise.resolve({ basis: null });
+    if (!offBasisRequests.has(food.barcode)) {
+      offBasisRequests.set(food.barcode, catalogJSON("/basis/" + food.barcode).catch(function (error) {
+        offBasisRequests.delete(food.barcode);
+        throw error;
+      }));
+    }
+    return offBasisRequests.get(food.barcode);
+  }
+
+  function applyOffProduct(item, food, info) {
+    if (!completeOff(food)) return "Produkten saknar fullständiga näringsvärden i Open Food Facts.";
+    if (!["g", "ml"].includes(info.basis)) return "Näringsdeklarationens enhet saknas i Open Food Facts.";
+    if (item.unit !== info.basis) {
+      if (item.quantitySource !== "estimate") {
+        return "Produkten anges per 100 " + info.basis + ". Näringsvärdena för den angivna mängden behålls.";
+      }
+      item.amount = info.packageAmount || 100;
+      item.unit = info.basis;
+      item.quantityExplanation = info.packageAmount ? "≈ en förpackning (" + dec(info.packageAmount) + " " + info.basis + ")" :
+        "Förvald mängd · ändra vid behov";
+    }
+    item.name = food.name || item.name;
+    item.per100 = { ...food.per100 };
+    item.nutritionSource = "Open Food Facts";
+    item.sourceDetail = food.name || "";
+    item.offBarcode = food.barcode;
+    delete item.catalogFoodId;
+    delete item.catalogVersion;
+    delete item.grainBasis;
+    delete item.offOptions;
+    return null;
+  }
+
+  async function enrichOff(review, items) {
+    const pending = items.filter(function (item) {
+      return !item.grainBasis && [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource);
+    });
+    if (!pending.length) return;
+    try {
+      const catalog = await loadOffCatalog();
+      for (const [i, item] of pending.entries()) {
+        if (state.review !== review || !review.items.includes(item)) continue;
+        if (![TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource)) continue;
+        const hits = findOffProducts(catalog, item.name);
+        if (!hits.length) continue;
+        item.offOptions = hits;
+        if (i < 4 && hits.length === 1 && completeOff(hits[0]) &&
+            foodSearchKey(hits[0].name) === foodSearchKey(item.name)) {
+          try {
+            const info = await offBasis(hits[0]);
+            if (state.review === review && review.items.includes(item) &&
+                [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource)) {
+              applyOffProduct(item, hits[0], info);
+            }
+          } catch { /* The selected item can be retried from its card. */ }
+        }
+      }
+    } catch { /* Keep the editable estimate if the catalogue cannot be loaded. */ }
+    if (state.review === review && state.view === "review" && !state.scanItemId && !state.foodSearch) render();
+  }
+
+  function renderOffOptions(item) {
+    if (!item.offOptions?.length) return "";
+    return '<details class="food-source"><summary><span class="food-source-label">Välj produkt ›</span></summary>' +
+      item.offOptions.map(function (food) {
+        return '<button type="button" class="secondary" style="width:100%;margin-top:5px;text-align:left" data-off-product="' +
+          escapeHtml(food.barcode) + '" data-off-item="' + escapeHtml(item.id) + '">' + escapeHtml(food.name) + '</button>';
+      }).join("") + '</details>';
+  }
+
+  function stopBarcodeCamera() {
+    if (!barcodeCamera) return;
+    barcodeCamera.getTracks().forEach(function (track) { track.stop(); });
+    barcodeCamera = null;
+  }
+
+  async function scanOffBarcode() {
+    const input = document.getElementById("offBarcode");
+    const id = state.scanItemId;
+    const review = state.review;
+    const item = review?.items.find(function (row) { return row.id === id; });
+    if (!input || !item) return;
+    const code = input.value.replace(/\s+/g, "");
+    const message = document.getElementById("offScanMessage");
+    if (!/^(?:\d{8}|\d{12,14})$/.test(code)) { message.textContent = "Ange 8, 12, 13 eller 14 siffror."; return; }
+    const button = document.getElementById("offScanLookup");
+    if (button.disabled) return;
+    button.disabled = true;
+    message.textContent = "Söker efter streckkoden…";
+    try {
+      const { byBarcode } = await loadOffCatalog();
+      const food = byBarcode.get(code);
+      if (!food) { message.textContent = "Streckkoden finns inte i den svenska produktlistan."; return; }
+      const info = await offBasis(food);
+      if (state.review !== review || state.scanItemId !== id) return;
+      const error = applyOffProduct(item, food, info);
+      if (error) { message.textContent = error; return; }
+      stopBarcodeCamera();
+      state.scanItemId = null;
+      state.updatedId = id;
+      render();
+    } catch (error) {
+      message.textContent = error.message || "Streckkoden kunde inte slås upp.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function startBarcodeCamera() {
+    const message = document.getElementById("offScanMessage");
+    const video = document.getElementById("offScanVideo");
+    const input = document.getElementById("offBarcode");
+    if (!video || barcodeCamera) return;
+    try {
+      const formats = (await BarcodeDetector.getSupportedFormats()).filter(function (value) {
+        return ["ean_8", "ean_13", "upc_a", "upc_e", "itf"].includes(value);
+      });
+      if (!formats.length) throw new Error("unsupported");
+      const detector = new BarcodeDetector({ formats });
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+      if (!video.isConnected) { stream.getTracks().forEach(function (track) { track.stop(); }); return; }
+      barcodeCamera = stream;
+      video.srcObject = stream;
+      video.hidden = false;
+      await video.play();
+      async function detect() {
+        if (barcodeCamera !== stream || !video.isConnected) return;
+        try {
+          const hits = await detector.detect(video);
+          if (barcodeCamera !== stream || !video.isConnected) return;
+          if (hits[0]) { input.value = hits[0].rawValue; stopBarcodeCamera(); video.hidden = true; scanOffBarcode(); return; }
+        } catch { /* Try the next camera frame. */ }
+        setTimeout(detect, 150);
+      }
+      detect();
+    } catch {
+      stopBarcodeCamera();
+      message.textContent = "Kameran kunde inte starta. Skriv siffrorna under streckkoden.";
+    }
+  }
+
   function renderRowScan() {
-    const item = state.review && state.review.items.find(function (it) { return it.id === state.scanItemId; });
+    const item = state.review?.items.find(function (row) { return row.id === state.scanItemId; });
     if (!item) return renderReview();
-    return (
-      '<div class="navline"><button type="button" id="closeScan">' + TEXTER.avbryt + '</button><strong>' + TEXTER.skanna + '</strong><span></span></div>' +
-      '<p style="text-align:center;margin-top:12px">' + TEXTER.rikta + "</p>" +
-      '<div class="finder">Kameran är simulerad i demon.<br>' + escapeHtml(item.name) + "</div>" +
-      '<p class="note">' + escapeHtml(mangdBehalls(item)) + "</p>" +
-      '<button type="button" class="primary" id="simScan">' + TEXTER.sim + "</button>" +
-      '<button type="button" class="secondary" id="simLabel" style="width:100%">' + TEXTER.simEtikett + "</button>"
-    );
+    const camera = "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
+    return '<div class="navline"><button type="button" id="closeScan">Tillbaka</button><strong>Streckkod</strong><span></span></div>' +
+      '<h1>' + escapeHtml(item.name) + '</h1>' +
+      (camera ? '<button type="button" class="secondary" id="offScanCamera">Öppna kameran</button>' +
+        '<video id="offScanVideo" playsinline muted hidden style="width:100%;margin-top:8px"></video>' : '') +
+      '<label for="offBarcode">Siffrorna under streckkoden</label>' +
+      '<input id="offBarcode" type="text" inputmode="numeric" autocomplete="off" maxlength="18">' +
+      '<button type="button" class="primary" id="offScanLookup" style="margin-top:8px">Sök produkt</button>' +
+      '<p class="note" role="status" id="offScanMessage"></p>';
   }
 
   function renderFoodNutrition(totals) {
@@ -4370,6 +4568,8 @@
           '<div class="food-source-actions">' +
           (it.unit === "g" ? '<button type="button" class="text-link" data-search-food="' + it.id + '">Livsmedelsverket</button>' : '') +
           '<button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
+        renderOffOptions(it) +
+        (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
     }).join("");
@@ -4663,6 +4863,7 @@
   }
 
   function go(view) {
+    stopBarcodeCamera();
     state.foodSearch = null;
     flushGoalsFromDOM();
     state.view = view;
@@ -4735,11 +4936,38 @@
     });
     click("openScan", function () { state.mealDraft.step = "scan"; render(); });
     click("closeScan", function () {
+      stopBarcodeCamera();
       state.scanItemId = null;
       state.view = "review";
       render();
     });
-    click("simScan", function () { appliceraDemo(DEMO_PRODUCT, TEXTER.streckkod); });
+    click("offScanLookup", scanOffBarcode);
+    click("offScanCamera", startBarcodeCamera);
+    document.getElementById("offBarcode")?.addEventListener("keydown", function (event) {
+      if (event.key === "Enter") scanOffBarcode();
+    });
+    main.querySelectorAll("[data-off-product]").forEach(function (button) {
+      button.addEventListener("click", async function () {
+        const review = state.review;
+        const item = review?.items.find(function (row) { return row.id === button.dataset.offItem; });
+        const food = item?.offOptions?.find(function (product) { return product.barcode === button.dataset.offProduct; });
+        if (!food) return;
+        const choices = button.closest("details");
+        choices.querySelectorAll("button").forEach(function (option) { option.disabled = true; });
+        try {
+          const info = await offBasis(food);
+          if (state.review !== review || !review.items.includes(item)) return;
+          const error = applyOffProduct(item, food, info);
+          if (error) { toast(error); return; }
+          state.updatedId = item.id;
+          render();
+        } catch (error) {
+          toast(error.message || "Produkten kunde inte hämtas.");
+        } finally {
+          choices.querySelectorAll("button").forEach(function (option) { option.disabled = false; });
+        }
+      });
+    });
     click("simLabel", function () { appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla); });
     click("dismissSaved", function () { state.savedBanner = null; render(); });
     click("continueText", continueFromText);
@@ -5105,6 +5333,7 @@
         ids.add(item.id);
       }
       review.items.push(...items);
+      enrichOff(review, items);
       review.description = review.description ? review.description + ", " + text : text;
       review.addText = "";
     } catch (error) {
@@ -5123,6 +5352,7 @@
     state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: result.items, warning: null, notice: why };
     toast("Exempelsvar används");
     go("review");
+    enrichOff(state.review, state.review.items);
   }
   function analyzeWithAi(text) {
     state.aiBusy = true;
@@ -5137,6 +5367,7 @@
         state.aiBusy = false;
         state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: mapServerItems(b.items, text), warning: null, notice: null };
         go("review");
+        enrichOff(state.review, state.review.items);
         return;
       }
       if (r.status === 429 && b.capReached) { fallbackToExample(text, "Dagens gräns för AI i demon är nådd. Exempelsvar används tills i morgon."); return; }
@@ -5177,6 +5408,7 @@
       };
       if (result.warning) state.aiError = result.warning;
       go("review");
+      enrichOff(state.review, state.review.items);
     }, 900);
   }
 
