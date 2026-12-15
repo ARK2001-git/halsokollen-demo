@@ -539,6 +539,7 @@
   <script type="application/json" id="slvCatalog">
 {
   "version": "2026-07-01",
+  "aliases": {"kycklingfile":1170,"kycklingfileer":1170,"kyckling brostfile":1170,"kyckling brostfileer":1170,"kycklingfile stekt":1170,"kycklingfile ra":1173,"kycklingfile kokt":3594,"kyckling brostfile stekt":1170,"kyckling brostfile ra":1173,"kyckling brostfile kokt":3594,"kyckling":1190,"kyckling grillad":1182,"apple":588,"applen":588,"bananer":553,"gurkor":339,"tomater":364,"morotter":289,"avokador":320,"agg":2205,"agg ra":1225,"agg kokt":2205,"agg stekt":1233,"potatis":5153,"potatis kokt":5153,"potatis ra":4457,"broccoli kokt":4939,"morot kokt":305,"lax stekt":1316,"ris kokt":2515,"ris torrt":2481,"pasta kokt":846,"pasta torrt":845,"aggnudlar kokt":6786,"aggnudlar torrt":870,"basmatiris kokt":2513,"basmatiris torrt":2475,"jasminris kokt":2514,"jasminris torrt":2477,"apple utan skal":589,"apple med skal":588,"morotter kokt":305},
   "foods": [
     {"id":1,"name":"Nöt talg","kcal":884,"protein":0,"carbs":0,"fat":100},
     {"id":2,"name":"Gris späck","kcal":763,"protein":2.8,"carbs":0,"fat":85},
@@ -3451,13 +3452,13 @@
     const raw = text.trim();
     if (!raw) return { items: [], error: "Skriv vad du har ätit eller druckit." };
     const normalized = raw.replace(/&/g, " och ");
-    let parts = normalized.split(/\s*(?:\.+(?=\s|$)|,|;|\n|(?:\s+och\s+)|\s+med\s+)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
+    const parts = normalized.split(/\s*(?:\.+(?=\s|$)|,(?!\d)|;|\n|(?:\s+och\s+)|\s+med\s+)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
     const cleaned = [];
     for (let i = 0; i < parts.length; i++) {
       const p = parts[i];
       const tot = p.match(/^(?:totalt|totalt sett)\s+(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\b/i);
       const per = p.match(/^(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s+per\s+(skiva|skivor|glas|st|bit|bitar|portion|portioner)\b/i);
-      if ((tot || per) && cleaned.length) {
+      if ((tot || per || /^(?:rå|rått|kokt|stekt|grillad|torrt|okokt)$/i.test(p)) && cleaned.length) {
         cleaned[cleaned.length - 1] += ", " + p;
       } else {
         cleaned.push(p);
@@ -3479,12 +3480,16 @@
   }
 
   function unknownItem(part) {
-    const name = part.replace(/\d+(?:[.,]\d+)?/g, " ").replace(/\s+/g, " ").trim();
+    const name = catalogPhrase(part);
+    const measurement = explicitAmounts(part)[0]?.split(" ");
+    const unit = measurement && measurement[1] !== "g" ? "ml" : "g";
+    const amount = measurement ? toMl(parseNum(measurement[0]), measurement[1]) : 100;
     const visad = name ? name.charAt(0).toLocaleUpperCase("sv-SE") + name.slice(1) : "Livsmedel";
     return {
-      id: uid(), name: visad, amount: 100, unit: "g", schablon: false, sourceDetail: "",
+      id: uid(), name: visad, amount, unit, schablon: false, sourceDetail: "",
       per100: { kcal: 150, protein: 8, carbs: 15, fat: 5 },
-      quantitySource: "estimate", quantityExplanation: "≈ en portion, uppskattad av AI",
+      quantitySource: measurement ? "user" : "estimate",
+      quantityExplanation: measurement ? amount + " " + unit + " angivet." : "≈ en portion, uppskattad av AI",
       nutritionSource: TEXTER.uppskattad
     };
   }
@@ -3536,26 +3541,18 @@
     const totalQty = asMl ? toMl(total, token) : total;
     const foods = [];
     for (let i = 0; i < parts.length; i++) {
-      const food = findFood(parts[i]);
-      if (!food || (food.u === "ml") !== asMl) return null;
-      foods.push(food);
+      const row = interpretPart(parts[i]);
+      if (!row || (row.unit === "ml") !== asMl) return null;
+      foods.push(row);
     }
-    const weights = foods.map(function (food) { return food.def || 100; });
+    const weights = parts.map(function (part) { return findFood(part)?.def || 100; });
     const sum = weights.reduce(function (a, b) { return a + b; }, 0);
-    return foods.map(function (food, i) {
-      const share = Math.max(1, Math.round(totalQty * weights[i] / sum));
-      return {
-        id: uid(),
-        name: food.name,
-        amount: share,
-        unit: asMl ? "ml" : "g",
-        per100: { kcal: food.kcal, protein: food.p, carbs: food.c, fat: food.f },
-        quantitySource: "estimate",
-        quantityExplanation: "≈ fördelad del, uppskattad av AI",
-        nutritionSource: TEXTER.uppskattad,
-        schablon: !!food.schablon,
-        sourceDetail: ""
-      };
+    return foods.map(function (item, i) {
+      const start = weights.slice(0, i).reduce(function (a, b) { return a + b; }, 0);
+      item.amount = Math.round(totalQty * (start + weights[i]) / sum) - Math.round(totalQty * start / sum);
+      item.quantitySource = "estimate";
+      item.quantityExplanation = "≈ fördelad del, uppskattad av AI";
+      return item;
     });
   }
 
@@ -3568,11 +3565,13 @@
   }
 
   function interpretPart(part) {
-    const food = findFood(part);
-    if (!food) return null;
+    const catalogFood = catalogMatch(catalogPhrase(part));
+    const estimated = findFood(part);
+    if (!estimated && !catalogFood) return null;
+    const food = estimated || { name: catalogFood.name, u: "g", def: 100, kcal: 150, p: 8, c: 15, f: 5 };
 
     let amount = null;
-    let unit = food.u;
+    let unit = food?.u || "g";
     let source = "estimate";
     let explanation = "≈ en portion, uppskattad av AI";
 
@@ -3610,7 +3609,7 @@
     } else if (household) {
       const count = parseNum(household[1]);
       const word = household[2].toLowerCase();
-      const each = word.indexOf("tesked") === 0 ? 5 : (word.indexOf("sked") >= 0 || word === "msk" ? 15 : (food.piece || 150));
+      const each = word.indexOf("tesked") === 0 ? 5 : (word.indexOf("sked") >= 0 || word === "msk" ? 15 : (food?.piece || 150));
       amount = count * each;
       unit = food.u === "ml" ? "ml" : "g";
       source = "estimate";
@@ -3624,7 +3623,7 @@
       explanation = "≈ " + count.toLocaleString("sv-SE") + " " + pieces[2].toLowerCase() + ", uppskattad av AI";
     } else if (countM) {
       const count = parseNum(countM[1]);
-      const piece = food.piece || food.def;
+      const piece = food?.piece || food?.def || 100;
       const word = countM[2].toLowerCase();
       if (word === "klick") {
         amount = count * 15;
@@ -3646,7 +3645,7 @@
       source = "estimate";
       explanation = "≈ en klick, uppskattad av AI";
     } else {
-      amount = food.def;
+      amount = food?.def || 100;
       unit = food.u;
       source = "estimate";
       explanation = "≈ en portion, uppskattad av AI";
@@ -3658,19 +3657,19 @@
       unit = "ml";
     }
 
-    const per100 = { kcal: food.kcal, protein: food.p, carbs: food.c, fat: food.f };
-    return {
+    const item = {
       id: uid(),
       name: food.name,
       amount: amount,
       unit: unit,
-      per100: per100,
+      per100: { kcal: food.kcal, protein: food.p, carbs: food.c, fat: food.f },
       quantitySource: source,
       quantityExplanation: explanation,
       nutritionSource: TEXTER.uppskattad,
-      schablon: !!food.schablon,
+      schablon: !!food?.schablon,
       sourceDetail: ""
     };
+    return applyTextCatalog(item, catalogFood);
   }
 
   function needsGrainBasis(item) {
@@ -4102,6 +4101,64 @@
   });
   const foodsById = new Map(foodCatalog.foods.map(function (food) { return [food.id, food]; }));
 
+  // Match whole names and known variants. The manual picker can use broader search.
+  function catalogLookupKey(value) {
+    return foodSearchKey(value)
+      .replace(/\b(ra|ratt|raa)\b/g, "ra")
+      .replace(/\b(kokta|kokt)\b/g, "kokt")
+      .replace(/\b(stekta|stekt)\b/g, "stekt")
+      .replace(/\b(grillade|grillat)\b/g, "grillad")
+      .replace(/\b(ugnsbakad|bakade|bakat)\b/g, "bakad")
+      .replace(/\b(okokt|okokta|torr|torrt|torra)\b/g, "torrt")
+      .replace(/\b(kycklingfileer|kycklingfileerna)\b/g, "kycklingfile");
+  }
+
+  const preparationPattern = /\b(ra|kokt|stekt|grillad|bakad|torrt)\b/;
+  const exactCatalog = new Map();
+  function sortedFoodKey(key) { return key.split(" ").sort().join(" "); }
+
+  indexedFoods.forEach(function (entry) {
+    const key = sortedFoodKey(catalogLookupKey(entry.food.name));
+    exactCatalog.set(key, exactCatalog.has(key) ? null : entry.food);
+  });
+
+  function catalogMatch(query, preparation) {
+    const key = catalogLookupKey(query);
+    if (!key) return null;
+    const prep = key.match(preparationPattern)?.[0] ||
+      catalogLookupKey(preparation || "").match(preparationPattern)?.[0];
+    const base = key.replace(preparationPattern, "").replace(/\s+/g, " ").trim();
+    const candidate = prep ? base + " " + prep : base;
+    const alias = Object.hasOwn(foodCatalog.aliases, candidate) ? foodCatalog.aliases[candidate] : null;
+    return foodsById.get(alias) || exactCatalog.get(sortedFoodKey(candidate)) || null;
+  }
+
+  function catalogPhrase(text) {
+    return text.replace(/^\s*(?:jag (?:åt|äter|drack|har ätit|har druckit)|åt|drack)\s+/iu, "")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|portioner|portion|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
+      .replace(/^\s*\d+(?:[.,]\d+)?\s+/u, "").trim();
+  }
+
+  function canUseCatalogNutrition(item) {
+    return item.unit === "g" && !item.grainBasis &&
+      [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource);
+  }
+
+  function applyCatalogNutrition(item, food) {
+    item.per100 = { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat };
+    item.nutritionSource = "Livsmedelsverket";
+    item.sourceDetail = food.name;
+    item.catalogFoodId = food.id;
+    item.catalogVersion = foodCatalog.version;
+    item.schablon = false;
+    delete item.grainBasis;
+  }
+
+  function applyTextCatalog(item, food) {
+    if (food && canUseCatalogNutrition(item)) applyCatalogNutrition(item, food);
+    return item;
+  }
+
   function findCatalogFoods(query) {
     const key = foodSearchKey(query);
     if (!key) return [];
@@ -4153,36 +4210,15 @@
     const selection = state.foodSearch;
     if (!selection || !food) return;
     const existing = state.review?.items.find(function (item) { return item.id === selection.itemId; });
-    const item = existing || {
-      id: uid(), amount: 100, unit: "g", quantitySource: "estimate", quantityExplanation: "Förvald mängd · ändra vid behov"
-    };
-    if (item.unit !== "g") return;
-    if (existing && state.review.items.length === 1 && state.review.description === existing.name) {
-      state.review.description = food.name;
-    }
-    item.name = food.name;
-    item.per100 = { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat };
-    item.nutritionSource = "Livsmedelsverket";
-    item.sourceDetail = food.name;
-    item.catalogFoodId = food.id;
-    item.catalogVersion = foodCatalog.version;
-    item.schablon = false;
-    delete item.grainBasis;
+    if (!existing || existing.unit !== "g") return;
+    existing.name = food.name;
+    applyCatalogNutrition(existing, food);
     state.foodSearch = null;
-    if (state.view === "register") {
-      const draft = state.mealDraft;
-      state.review = { description: food.name, date: draft.date, kind: draft.kind, items: [item] };
-      state.view = "review";
-    } else if (!existing) {
-      state.review.items.push(item);
-      state.review.description = [state.review.description, food.name].filter(Boolean).join(", ");
-    }
-    state.updatedId = item.id;
+    state.updatedId = existing.id;
     render();
   }
 
   function renderRegister() {
-    if (state.foodSearch) return renderFoodSearch();
     const draft = state.mealDraft;
     const today = isToday(parseISODay(draft.date));
     const mealBtns = KINDS.map(function (k) {
@@ -4206,7 +4242,6 @@
       (state.aiError ? '<p class="error">' + escapeHtml(state.aiError) + "</p>" : "") +
       '<button type="button" class="primary" id="analyzeBtn"' + (draft.text.trim() && !state.aiBusy ? "" : " disabled") + ">" +
         TEXTER.fortsatt + " " + icon("chevronRight") + "</button>" +
-      '<button type="button" class="secondary" id="searchFood" style="width:100%;margin-top:8px">Sök i Livsmedelsverket</button>' +
       '<p class="note">' + TEXTER.inget + "</p>" +
       (state.aiBusy ? '<div class="busy-overlay" role="status"><div class="busy-card"><div class="spinner"></div><h2>' + TEXTER.raknar + '</h2><p class="muted">' + TEXTER.uppskattar + "</p></div></div>" : "") +
       '<div class="spacer"></div>'
@@ -4322,6 +4357,8 @@
       const t = itemTotals(it);
       const pending = needsGrainBasis(it);
       const kalla = pending ? "Källa" : it.nutritionSource || TEXTER.uppskattad;
+      const catalogDetail = kalla === "Livsmedelsverket" && it.sourceDetail
+        ? '<p class="muted qty">' + escapeHtml(it.sourceDetail) + '</p>' : "";
       const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
         '<div class="row"><h3>' + escapeHtml(it.name) + '</h3>' +
@@ -4333,7 +4370,7 @@
           '<div class="food-source-actions">' +
           (it.unit === "g" ? '<button type="button" class="text-link" data-search-food="' + it.id + '">Livsmedelsverket</button>' : '') +
           '<button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
-        '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
+        catalogDetail + '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
     }).join("");
     return (
@@ -4342,7 +4379,6 @@
       '<p class="muted" style="margin:4px 0 8px">' + escapeHtml(r.kind) + " · " + formatDateLong(r.date, false) + "</p>" +
       '<p class="hint" style="margin-bottom:10px">' + TEXTER.hint + "</p>" +
       rows +
-      '<button type="button" class="secondary" id="searchFood" style="width:100%;margin-bottom:8px"' + (r.addBusy ? " disabled" : "") + '>Lägg till från Livsmedelsverket</button>' +
       '<label for="addRowText">Lägg till rad</label>' +
       '<input id="addRowText" type="text" placeholder="Till exempel ris" aria-label="Nytt livsmedel" value="' + escapeHtml(r.addText || "") + '"' + (r.addBusy ? " disabled" : "") + '>' +
       '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px"' + (r.addBusy || !r.addText?.trim() ? " disabled" : "") + '>' + (r.addBusy ? "Analyserar tillägg…" : "Lägg till") + '</button>' +
@@ -4352,7 +4388,7 @@
         (pendingBasis ? '' : '<p class="muted review-macros">Protein ' + dec(tot.protein) + " g · Kolhydrater " + dec(tot.carbs) + " g · Fett " + dec(tot.fat) + " g</p>") +
         '<button type="button" class="primary" id="confirmMeal"' + (r.addBusy || pendingBasis ? " disabled" : "") + '>' + icon("check") + TEXTER.godkann + "</button>" +
         (state.review.notice ? '<p class="error" style="text-align:center">' + escapeHtml(state.review.notice) + "</p>" : "") +
-        '<p class="note">' + (state.aiMode === "real" ? "Riktig AI · mängder och näringsvärden är uppskattningar." : TEXTER.demo) + "</p>" +
+        '<p class="note">' + (state.aiMode === "real" ? "Riktig AI · se näringskällan på varje kort." : TEXTER.demo) + "</p>" +
       "</div>"
     );
   }
@@ -4656,7 +4692,6 @@
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", fn);
     };
-    click("searchFood", function () { openFoodSearch(); });
     click("closeFoodSearch", function () { state.foodSearch = null; render(); });
     const foodQuery = document.getElementById("foodSearchInput");
     const foodResults = document.getElementById("foodSearchResults");
@@ -4999,7 +5034,15 @@
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
       const corrected = correctCountedAmount(item, description, list.length);
-      if (corrected.unit !== "g" || !i.grainBasis?.options) return corrected;
+      if (corrected.unit !== "g") return corrected;
+      if (!i.grainBasis?.options) {
+        if (!canUseCatalogNutrition(corrected)) return corrected;
+        const phrase = list.length === 1 ? catalogPhrase(description) : "";
+        const preparation = catalogLookupKey(phrase).match(preparationPattern)?.[0] || i.preparation;
+        const food = catalogMatch(phrase, preparation) || catalogMatch(i.name, preparation) ||
+          catalogMatch(i.search || "", preparation);
+        return applyTextCatalog(corrected, food);
+      }
       const options = {};
       for (const key of ["cooked", "dry"]) {
         const option = i.grainBasis.options[key];
