@@ -3199,14 +3199,13 @@
     schablon: "Schablon",
     streckkod: "Streckkod",
     etikettKalla: "Etikett",
-    demo: "Demo · simulerade uppskattningar, ingen server anropas.",
+    demo: "Demo · uppskattningar och produktuppslag.",
     sim: "Simulera streckkod",
     simEtikett: "Simulera etikett"
   };
   const API_URL = "https://halsokollen-api.arvinkalak-fde.workers.dev";
   const SALLAD_SCHABLON = { name: "Sallad", amount: 80, per100: { kcal: 25, protein: 1, carbs: 4, fat: 0.25 } };
-    const DEMO_LABEL = { name: "Simulerad näringsdeklaration", per100: { kcal: 360, protein: 1.2, carbs: 3.5, fat: 37 } };
-  const WEEKDAYS_NARROW = ["M", "T", "O", "T", "F", "L", "S"];
+    const WEEKDAYS_NARROW = ["M", "T", "O", "T", "F", "L", "S"];
   const WEEKDAYS_SHORT = ["Mån", "Tis", "Ons", "Tor", "Fre", "Lör", "Sön"];
   const MONTHS = ["januari","februari","mars","april","maj","juni","juli","augusti","september","oktober","november","december"];
   const MONTHS_SHORT = ["jan","feb","mars","apr","maj","juni","juli","aug","sep","okt","nov","dec"];
@@ -4075,22 +4074,6 @@
       item.quantityExplanation += " · " + TEXTER.oforandrad;
     }
   }
-  function appliceraDemo(produkt, kalla) {
-    if (!state.review || !state.scanItemId) return;
-    const item = state.review.items.find(function (it) { return it.id === state.scanItemId; });
-    if (!item) return;
-    applyPer100(item, produkt.per100, kalla, produkt.name);
-    delete item.catalogFoodId;
-    delete item.catalogVersion;
-    delete item.offBarcode;
-    delete item.offOptions;
-    delete item.grainBasis;
-    state.updatedId = item.id;
-    state.scanItemId = null;
-    state.view = "review";
-    render();
-  }
-
   function foodSearchKey(value) {
     return value.toLocaleLowerCase("sv-SE").normalize("NFD").replace(/\p{M}/gu, "")
       .replace(/[^a-z0-9]+/g, " ").trim();
@@ -4322,6 +4305,33 @@
   let offCatalogRequest;
   const offBasisRequests = new Map();
   let barcodeCamera;
+  let barcodeDecoderRequest;
+
+  function barcodeDecoder() {
+    if (!barcodeDecoderRequest) {
+      barcodeDecoderRequest = new Promise(function (resolve, reject) {
+        const script = document.createElement("script");
+        const timer = setTimeout(fail, 7000);
+        function fail() {
+          clearTimeout(timer);
+          script.remove();
+          reject(new Error("Streckkodsläsaren kunde inte laddas."));
+        }
+        script.src = "https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js";
+        script.integrity = "sha384-ylLhng89kD62+PVK1cjm4rAYg69zDlGrbbSfAE2Eb8Xqf8RoAQCMcRoUXZh7pAPC";
+        script.crossOrigin = "anonymous";
+        script.addEventListener("load", function () {
+          clearTimeout(timer);
+          const Reader = window.ZXingBrowser?.BrowserMultiFormatReader;
+          if (Reader) resolve(new Reader());
+          else fail();
+        });
+        script.addEventListener("error", fail);
+        document.head.append(script);
+      }).catch(function (error) { barcodeDecoderRequest = null; throw error; });
+    }
+    return barcodeDecoderRequest;
+  }
 
   async function catalogJSON(path) {
     const response = await fetch(OFF_URL + path, { signal: AbortSignal.timeout(6500) });
@@ -4445,7 +4455,16 @@
     if (!barcodeCamera) return;
     barcodeCamera.getTracks().forEach(function (track) { track.stop(); });
     barcodeCamera = null;
+    const video = document.getElementById("offScanVideo");
+    if (video) {
+      video.srcObject = null;
+      video.hidden = true;
+    }
+    const button = document.getElementById("offScanCamera");
+    if (button) button.textContent = "Öppna kameran";
   }
+
+  window.addEventListener("pagehide", stopBarcodeCamera);
 
   async function scanOffBarcode() {
     const input = document.getElementById("offBarcode");
@@ -4459,13 +4478,14 @@
     const button = document.getElementById("offScanLookup");
     if (button.disabled) return;
     button.disabled = true;
+    stopBarcodeCamera();
     message.textContent = "Söker efter streckkoden…";
     try {
       const { byBarcode } = await loadOffCatalog();
       const food = byBarcode.get(code);
       if (!food) { message.textContent = "Streckkoden finns inte i den svenska produktlistan."; return; }
       const info = await offBasis(food);
-      if (state.review !== review || state.scanItemId !== id) return;
+      if (!input.isConnected || state.review !== review || state.scanItemId !== id) return;
       const error = applyOffProduct(item, food, info);
       if (error) { message.textContent = error; return; }
       stopBarcodeCamera();
@@ -4479,47 +4499,100 @@
     }
   }
 
+  function useDecodedBarcode(result, input) {
+    const code = result?.getText();
+    if (!input.isConnected || !/^(?:\d{8}|\d{12,14})$/.test(code || "")) return false;
+    input.value = code;
+    scanOffBarcode();
+    return true;
+  }
+
   async function startBarcodeCamera() {
+    const button = document.getElementById("offScanCamera");
     const message = document.getElementById("offScanMessage");
     const video = document.getElementById("offScanVideo");
     const input = document.getElementById("offBarcode");
-    if (!video || barcodeCamera) return;
+    if (!video || button.disabled) return;
+    if (barcodeCamera) {
+      stopBarcodeCamera();
+      button.textContent = "Öppna kameran";
+      return;
+    }
+    button.disabled = true;
+    message.textContent = "Startar kameran…";
+    let stream;
     try {
-      const formats = (await BarcodeDetector.getSupportedFormats()).filter(function (value) {
-        return ["ean_8", "ean_13", "upc_a", "upc_e", "itf"].includes(value);
-      });
-      if (!formats.length) throw new Error("unsupported");
-      const detector = new BarcodeDetector({ formats });
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: { facingMode: { ideal: "environment" } } });
       if (!video.isConnected) { stream.getTracks().forEach(function (track) { track.stop(); }); return; }
       barcodeCamera = stream;
       video.srcObject = stream;
       video.hidden = false;
       await video.play();
-      async function detect() {
-        if (barcodeCamera !== stream || !video.isConnected) return;
+      const reader = await barcodeDecoder();
+      if (barcodeCamera !== stream || !video.isConnected) return;
+      const canvas = document.createElement("canvas");
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      const scale = Math.min(1, 960 / video.videoWidth);
+      canvas.width = Math.round(video.videoWidth * scale);
+      canvas.height = Math.round(video.videoHeight * scale);
+      button.textContent = "Stäng kameran";
+      message.textContent = "Rikta kameran mot streckkoden på flaskan.";
+      function detect() {
+        if (barcodeCamera !== stream) return;
+        if (!video.isConnected) { stopBarcodeCamera(); return; }
         try {
-          const hits = await detector.detect(video);
-          if (barcodeCamera !== stream || !video.isConnected) return;
-          if (hits[0]) { input.value = hits[0].rawValue; stopBarcodeCamera(); video.hidden = true; scanOffBarcode(); return; }
-        } catch { /* Try the next camera frame. */ }
-        setTimeout(detect, 150);
+          context.drawImage(video, 0, 0, canvas.width, canvas.height);
+          if (useDecodedBarcode(reader.decodeFromCanvas(canvas), input)) {
+            button.textContent = "Öppna kameran";
+            return;
+          }
+        } catch { /* No readable barcode in this frame. */ }
+        setTimeout(detect, 180);
       }
       detect();
+    } catch (error) {
+      if (barcodeCamera === stream) stopBarcodeCamera();
+      if (video.isConnected) message.textContent = error.name === "NotAllowedError"
+        ? "Kameraåtkomst saknas. Prova att ta ett foto eller skriv streckkoden."
+        : "Kameran kunde inte starta. Prova att ta ett foto eller skriv streckkoden.";
+    } finally {
+      button.disabled = false;
+    }
+  }
+
+  async function scanBarcodePhoto(event) {
+    const picker = event.currentTarget;
+    const photo = picker.files?.[0];
+    const input = document.getElementById("offBarcode");
+    const message = document.getElementById("offScanMessage");
+    picker.value = "";
+    if (!photo || !input) return;
+    stopBarcodeCamera();
+    const cameraButton = document.getElementById("offScanCamera");
+    if (cameraButton) cameraButton.textContent = "Öppna kameran";
+    message.textContent = "Läser streckkoden i fotot…";
+    const url = URL.createObjectURL(photo);
+    try {
+      const reader = await barcodeDecoder();
+      if (!input.isConnected) return;
+      if (!useDecodedBarcode(await reader.decodeFromImageUrl(url), input)) throw new Error("No retail barcode");
     } catch {
-      stopBarcodeCamera();
-      message.textContent = "Kameran kunde inte starta. Skriv siffrorna under streckkoden.";
+      if (input.isConnected) message.textContent = "Ingen läsbar streckkod. Ta en närbild eller skriv siffrorna.";
+    } finally {
+      URL.revokeObjectURL(url);
     }
   }
 
   function renderRowScan() {
     const item = state.review?.items.find(function (row) { return row.id === state.scanItemId; });
     if (!item) return renderReview();
-    const camera = "BarcodeDetector" in window && navigator.mediaDevices?.getUserMedia;
+    const camera = navigator.mediaDevices?.getUserMedia;
     return '<div class="navline"><button type="button" id="closeScan">Tillbaka</button><strong>Streckkod</strong><span></span></div>' +
       '<h1>' + escapeHtml(item.name) + '</h1>' +
       (camera ? '<button type="button" class="secondary" id="offScanCamera">Öppna kameran</button>' +
         '<video id="offScanVideo" playsinline muted hidden style="width:100%;margin-top:8px"></video>' : '') +
+      '<button type="button" class="secondary" id="offBarcodePhotoButton">Fota streckkoden</button>' +
+      '<input id="offBarcodePhoto" type="file" accept="image/*" capture="environment" hidden>' +
       '<label for="offBarcode">Siffrorna under streckkoden</label>' +
       '<input id="offBarcode" type="text" inputmode="numeric" autocomplete="off" maxlength="18">' +
       '<button type="button" class="primary" id="offScanLookup" style="margin-top:8px">Sök produkt</button>' +
@@ -4567,7 +4640,7 @@
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions">' +
           (it.unit === "g" ? '<button type="button" class="text-link" data-search-food="' + it.id + '">Livsmedelsverket</button>' : '') +
-          '<button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button><button type="button" class="text-link" data-label="' + it.id + '">' + TEXTER.etikett + '</button></div></details>' +
+          '<button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button></div></details>' +
         renderOffOptions(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
@@ -4943,6 +5016,9 @@
     });
     click("offScanLookup", scanOffBarcode);
     click("offScanCamera", startBarcodeCamera);
+    const barcodePhoto = document.getElementById("offBarcodePhoto");
+    click("offBarcodePhotoButton", function () { barcodePhoto?.click(); });
+    barcodePhoto?.addEventListener("change", scanBarcodePhoto);
     document.getElementById("offBarcode")?.addEventListener("keydown", function (event) {
       if (event.key === "Enter") scanOffBarcode();
     });
@@ -4968,7 +5044,6 @@
         }
       });
     });
-    click("simLabel", function () { appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla); });
     click("dismissSaved", function () { state.savedBanner = null; render(); });
     click("continueText", continueFromText);
     click("backToStart", function () { state.mealDraft.step = "start"; state.aiError = null; render(); });
@@ -5033,12 +5108,6 @@
       b.addEventListener("click", function () {
         state.scanItemId = b.getAttribute("data-scan");
         render();
-      });
-    });
-    main.querySelectorAll("[data-label]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        state.scanItemId = b.getAttribute("data-label");
-        appliceraDemo(DEMO_LABEL, TEXTER.etikettKalla);
       });
     });
     main.querySelectorAll("[data-grain-basis]").forEach(function (button) {
