@@ -338,11 +338,6 @@
     .pill.schablon { background: rgba(234,199,106,.16); color: #eac76a; }
     .pill.streckkod, .pill.etikett { background: rgba(132,186,255,.16); color: #84baff; }
     .pill.annan { background: rgba(50,132,94,.18); color: #7dcea0; }
-    .scan-link {
-      display: inline-flex; align-items: center; gap: 4px; background: transparent; color: var(--kk-green);
-      border: 1px solid rgba(50,132,94,.55); border-radius: 10px; padding: 6px 8px; font-size: 12px; font-weight: 650;
-    }
-    .text-link { border: 0; background: transparent; color: var(--kk-green); font-size: 12px; font-weight: 650; padding: 6px 4px; }
     .off-note { color: #84baff; font-size: 12px; font-weight: 500; }
     .grain-basis { display: flex; gap: 6px; margin: 8px 0; }
     .grain-basis button { flex: 1; min-height: 36px; border: 1px solid var(--kk-line); border-radius: 9px; color: var(--kk-text); background: var(--kk-secondary); font-size: 13px; font-weight: 650; }
@@ -366,7 +361,16 @@
     .food-source summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; cursor: pointer; list-style: none; }
     .food-source summary::-webkit-details-marker { display: none; }
     .food-source-label { color: #62b58e; font-size: 12px; font-weight: 650; }
-    .food-source-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 8px 0 2px; }
+    .food-source-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 5px; }
+    .food-source-option {
+      flex: 1 1 132px; display: inline-flex; align-items: center; justify-content: center;
+      gap: 6px; min-height: 44px; padding: 8px; border: 1px solid var(--kk-line); border-radius: 12px;
+      background: var(--kk-secondary); color: var(--kk-text); font-size: 13px; font-weight: 650;
+    }
+    .food-source-option:hover { border-color: var(--kk-green); }
+    .food-source-option:focus-visible { outline: 2px solid var(--kk-green); outline-offset: 2px; }
+    .food-source-option[aria-current="true"] { background: #28694b; border-color: #28694b; color: #fff; }
+    .food-source-option svg { flex: 0 0 auto; }
     #phone[data-theme="light"] .food-source-label { color: #246b49; }
     .review-footer {
       position: sticky; bottom: 0; background: var(--kk-bg); padding: 8px 0 4px;
@@ -4135,6 +4139,7 @@
     item.catalogFoodId = food.id;
     item.catalogVersion = foodCatalog.version;
     delete item.offBarcode;
+    delete item.scannedSource;
     delete item.offOptions;
     item.schablon = false;
     delete item.grainBasis;
@@ -4390,7 +4395,7 @@
     return offBasisRequests.get(food.barcode);
   }
 
-  function applyOffProduct(item, food, info) {
+  function applyOffProduct(item, food, info, fromBarcode = false) {
     if (!completeOff(food)) return "Produkten saknar fullständiga näringsvärden i Open Food Facts.";
     if (!["g", "ml"].includes(info.basis)) return "Näringsdeklarationens enhet saknas i Open Food Facts.";
     if (item.unit !== info.basis) {
@@ -4407,6 +4412,7 @@
     item.nutritionSource = "Open Food Facts";
     item.sourceDetail = food.name || "";
     item.offBarcode = food.barcode;
+    item.scannedSource = fromBarcode;
     delete item.catalogFoodId;
     delete item.catalogVersion;
     delete item.grainBasis;
@@ -4486,7 +4492,7 @@
       if (!food) { message.textContent = "Streckkoden finns inte i den svenska produktlistan."; return; }
       const info = await offBasis(food);
       if (!input.isConnected || state.review !== review || state.scanItemId !== id) return;
-      const error = applyOffProduct(item, food, info);
+      const error = applyOffProduct(item, food, info, true);
       if (error) { message.textContent = error; return; }
       stopBarcodeCamera();
       state.scanItemId = null;
@@ -4616,6 +4622,11 @@
       '<div class="food-nutrients">' + values + '</div>';
   }
 
+  function renderSourceOption(label, itemId, action, selected) {
+    return '<button type="button" class="food-source-option" ' + action + '="' + escapeHtml(itemId) + '"' +
+      (selected ? ' aria-current="true">' + icon("check", 15) : '>') + escapeHtml(label) + '</button>';
+  }
+
   function renderReview() {
     const r = state.review;
     if (!r) return renderRegister();
@@ -4639,8 +4650,9 @@
         renderGrainBasis(it) +
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions">' +
-          (it.unit === "g" ? '<button type="button" class="text-link" data-search-food="' + it.id + '">Livsmedelsverket</button>' : '') +
-          '<button type="button" class="scan-link" data-scan="' + it.id + '">' + TEXTER.skanna + '</button></div></details>' +
+          (it.unit === "g" ? renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") : '') +
+          renderSourceOption(TEXTER.skanna, it.id, "data-scan", kalla === TEXTER.streckkod || it.scannedSource === true) +
+          '</div></details>' +
         renderOffOptions(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + '<div class="food-nutrition">' + (pending ? '<span aria-label="Näringsvärden väntar på val">—</span>' : renderFoodNutrition(t)) + '</div>' +
