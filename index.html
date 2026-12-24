@@ -3184,7 +3184,7 @@
     stang: "Stäng",
     vad: "Vad har du ätit?",
     lead: "Skriv fritt, precis som du skulle berätta det. AI räknar ut mängderna och näringsvärdena åt dig.",
-    plats: "2 kycklingfiléer, 3 potatisar. Sallad med gurka och tomat. 2 matskedar bearnaise",
+    plats: "Chili con carne, en halv kebabpizza eller 2 kycklingfiléer med ris",
     nar: "När?",
     fortsatt: "Fortsätt",
     inget: "Inget sparas förrän du godkänner.",
@@ -4237,6 +4237,43 @@
 
   function applyTextCatalog(item, food) {
     if (food && canUseCatalogNutrition(item)) applyCatalogNutrition(item, food);
+    return item;
+  }
+
+  // Common dishes can go straight to review as a single catalog item.
+  const wholeDishes = new Map([
+    ["chili con carne", { name: "Chili con carne", catalogId: 898, portion: 350 }],
+    ["pizza", { name: "Pizza", catalogId: 6760, portion: 300 }],
+    ["pizzor", { name: "Pizza", catalogId: 6760, portion: 300 }],
+    ["kebabpizza", { name: "Kebabpizza", catalogId: 2138, portion: 300 }],
+    ["kebabpizzor", { name: "Kebabpizza", catalogId: 2138, portion: 300 }]
+  ]);
+
+  function matchWholeDish(text) {
+    const phrase = text.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "")
+      .replace(/[.!?]+$/, "").trim();
+    const prefix = phrase.match(/^(en halv|halv|ett halvt|1\/2|½|en|ett|\d+(?:[.,]\d+)?)(?:\s+(?:hel(?:a)?|portion(?:er)?(?: av)?|st|stycken?))?\s+/iu);
+    const key = catalogLookupKey(prefix ? phrase.slice(prefix[0].length) : catalogPhrase(phrase));
+    const dish = wholeDishes.get(key) || wholeDishes.get(catalogLookupKey(catalogPhrase(phrase)));
+    if (!dish) return null;
+
+    const measurement = explicitAmounts(phrase);
+    if (measurement.length > 1 || (measurement.length && !measurement[0].endsWith(" g"))) return null;
+    const food = foodsById.get(dish.catalogId);
+    if (!food) return null;
+
+    const token = prefix?.[1].toLowerCase();
+    const factor = !token || token === "en" || token === "ett" ? 1 :
+      /^(?:en halv|halv|ett halvt|1\/2|½)$/.test(token) ? 0.5 : parseNum(token);
+    const amount = measurement.length ? parseNum(measurement[0].split(" ")[0]) : Math.round(dish.portion * factor);
+    if (!(amount > 0) || amount > 10000) return null;
+    const item = {
+      id: uid(), name: dish.name, amount, unit: "g",
+      quantitySource: measurement.length ? "user" : "estimate",
+      quantityExplanation: measurement.length ? "Angiven mängd: " + measurement[0] + "." :
+        "Uppskattad mängd: ca " + num(amount) + " g."
+    };
+    applyCatalogNutrition(item, food);
     return item;
   }
 
@@ -5471,7 +5508,10 @@
     render();
     try {
       let items;
-      if (realAi) {
+      const wholeDish = matchWholeDish(text);
+      if (wholeDish) {
+        items = [wholeDish];
+      } else if (realAi) {
         const { status, body } = await callAi(text);
         if (state.review !== review || state.view !== "review") return;
         if (status !== 200 || !Array.isArray(body.items) || !body.items.length) {
@@ -5548,6 +5588,13 @@
   function analyzeDraft() {
     const text = analysisText();
     if (!text || state.aiBusy) return;
+    const wholeDish = matchWholeDish(text);
+    if (wholeDish) {
+      state.aiError = null;
+      state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: [wholeDish], warning: null, notice: null };
+      go("review");
+      return;
+    }
     if (state.aiMode === "real" && state.pin) { analyzeWithAi(text); return; }
     state.aiBusy = true;
     state.aiError = null;
