@@ -558,7 +558,7 @@
   <script type="application/json" id="slvCatalog">
 {
   "version": "2026-07-01",
-  "aliases": {"kycklingfile":1170,"kycklingfileer":1170,"kyckling brostfile":1170,"kyckling brostfileer":1170,"kycklingfile stekt":1170,"kycklingfile ra":1173,"kycklingfile kokt":3594,"kyckling brostfile stekt":1170,"kyckling brostfile ra":1173,"kyckling brostfile kokt":3594,"kyckling":1190,"kyckling grillad":1182,"apple":588,"applen":588,"bananer":553,"gurkor":339,"tomater":364,"morotter":289,"avokador":320,"agg":2205,"agg ra":1225,"agg kokt":2205,"agg stekt":1233,"potatis":5153,"potatis kokt":5153,"potatis ra":4457,"broccoli kokt":4939,"morot kokt":305,"lax stekt":1316,"ris kokt":2515,"ris torrt":2481,"pasta kokt":846,"pasta torrt":845,"aggnudlar kokt":6786,"aggnudlar torrt":870,"basmatiris kokt":2513,"basmatiris torrt":2475,"jasminris kokt":2514,"jasminris torrt":2477,"apple utan skal":589,"apple med skal":588,"morotter kokt":305},
+  "aliases": {"kycklingfile":1170,"kycklingfileer":1170,"kyckling brostfile":1170,"kyckling brostfileer":1170,"kycklingfile stekt":1170,"kycklingfile ra":1173,"kycklingfile kokt":3594,"kyckling brostfile stekt":1170,"kyckling brostfile ra":1173,"kyckling brostfile kokt":3594,"kyckling":1190,"kyckling grillad":1182,"apple":588,"applen":588,"bananer":553,"gurkor":339,"tomater":364,"morotter":289,"avokador":320,"agg":2205,"agg ra":1225,"agg kokt":2205,"agg stekt":1233,"potatis":5153,"potatis kokt":5153,"potatis ra":4457,"broccoli kokt":4939,"morot kokt":305,"lax stekt":1316,"ris kokt":2515,"ris torrt":2481,"pasta kokt":846,"pasta torrt":845,"aggnudlar kokt":6786,"aggnudlar torrt":870,"basmatiris kokt":2513,"basmatiris torrt":2475,"jasminris kokt":2514,"jasminris torrt":2477,"apple utan skal":589,"apple med skal":588,"morotter kokt":305,"biryani":6984,"biriyani":6984,"vegetarisk biryani":6985,"biryani vegetarisk":6985,"vegetarisk biriyani":6985,"biriyani vegetarisk":6985,"vegobiryani":6985,"biryani med gronsaker":6985},
   "foods": [
     {"id":1,"name":"Nöt talg","kcal":884,"protein":0,"carbs":0,"fat":100},
     {"id":2,"name":"Gris späck","kcal":763,"protein":2.8,"carbs":0,"fat":85},
@@ -4153,7 +4153,7 @@
 
   function catalogPhrase(text) {
     return text.replace(/^\s*(?:jag (?:åt|äter|drack|har ätit|har druckit)|åt|drack)\s+/iu, "")
-      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|portioner|portion|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|portioner|portion|tallrikar|tallrik|skålar|skål|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
       .replace(/^\s*\d+(?:[.,]\d+)?\s+/u, "").trim();
   }
 
