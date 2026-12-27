@@ -362,6 +362,10 @@
     .food-amount .qty { margin-top: 3px; }
     .food-source summary { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 5px 10px; cursor: pointer; list-style: none; }
     .food-source summary::-webkit-details-marker { display: none; }
+    .recipe-details { border-top: 1px solid var(--kk-line); padding-top: 6px; margin-top: 5px; }
+    .recipe-details summary { cursor: pointer; padding: 5px 0; font-weight: 600; }
+    .recipe-component { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
+    .recipe-component .amount-row { flex-shrink: 0; }
     .food-source-label { color: #62b58e; font-size: 12px; font-weight: 650; }
     .food-source-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 5px; }
     .food-source-option {
@@ -542,6 +546,9 @@
       </div>
     </div>
   </div>
+  <script type="application/json" id="standardRecipes">
+{"schemaVersion":2,"basis":"per100gPreparedDish","foodCatalog":{"source":"Livsmedelsverket","version":"2026-07-01"},"recipes":[{"id":"tacos","name":"Tacos","aliases":["taco","köttfärstacos"],"variant":"nötfärs","status":"draft","ingredients":[{"name":"Tortilla","foodId":5974,"gramsPer100g":22},{"name":"Tacofärs","foodId":3610,"gramsPer100g":27},{"name":"Sallad","foodId":340,"gramsPer100g":6},{"name":"Tomat","foodId":364,"gramsPer100g":9},{"name":"Majs","foodId":400,"gramsPer100g":7},{"name":"Ost","foodId":96,"gramsPer100g":10},{"name":"Salsa","foodId":462,"gramsPer100g":9},{"name":"Gräddfil","foodId":1713,"gramsPer100g":10}]},{"id":"pizza","name":"Pizza","aliases":["margherita","pizza margherita"],"variant":"margherita","status":"draft","ingredients":[{"name":"Pizzabotten","foodId":6695,"gramsPer100g":53},{"name":"Tomatsås","foodId":5726,"gramsPer100g":21},{"name":"Mozzarella","foodId":2255,"gramsPer100g":26}]},{"id":"kebabpizza","name":"Kebabpizza","aliases":["pizza med kebab","kebab pizza"],"status":"draft","ingredients":[{"name":"Pizzabotten","foodId":6695,"gramsPer100g":39},{"name":"Tomatsås","foodId":5726,"gramsPer100g":12},{"name":"Ost","foodId":96,"gramsPer100g":16},{"name":"Kebabkött","foodId":2294,"gramsPer100g":21},{"name":"Rödlök","foodId":4947,"gramsPer100g":3},{"name":"Kebabsås","foodId":2233,"gramsPer100g":9}]},{"id":"kebabrulle","name":"Kebabrulle","status":"draft","ingredients":[{"name":"Tunnbröd","foodId":217,"gramsPer100g":24},{"name":"Kebabkött","foodId":2294,"gramsPer100g":33},{"name":"Sallad","foodId":340,"gramsPer100g":8},{"name":"Tomat","foodId":364,"gramsPer100g":10},{"name":"Gurka","foodId":339,"gramsPer100g":8},{"name":"Rödlök","foodId":4947,"gramsPer100g":3},{"name":"Kebabsås","foodId":2233,"gramsPer100g":14}]},{"id":"burrito","name":"Burrito","status":"draft","ingredients":[{"name":"Tortilla","foodId":5974,"gramsPer100g":22},{"name":"Tillagad nötfärs","foodId":2101,"gramsPer100g":22},{"name":"Kokt ris","foodId":2515,"gramsPer100g":18},{"name":"Svarta bönor","foodId":3817,"gramsPer100g":16},{"name":"Ost","foodId":96,"gramsPer100g":10},{"name":"Salsa","foodId":462,"gramsPer100g":12}]},{"id":"quesadilla","name":"Quesadilla","variant":"kyckling och ost","status":"draft","ingredients":[{"name":"Tortilla","foodId":5974,"gramsPer100g":32},{"name":"Ost","foodId":96,"gramsPer100g":28},{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":24},{"name":"Tillagad paprika","foodId":2610,"gramsPer100g":10},{"name":"Tillagad lök","foodId":448,"gramsPer100g":6}]},{"id":"enchiladas","name":"Enchiladas","status":"draft","ingredients":[{"name":"Tortilla","foodId":5974,"gramsPer100g":24},{"name":"Tillagad nötfärs","foodId":3610,"gramsPer100g":30},{"name":"Tillagad lök","foodId":448,"gramsPer100g":7},{"name":"Enchiladasås","foodId":5916,"gramsPer100g":25,"match":"approximate","matchApproved":true},{"name":"Ost","foodId":96,"gramsPer100g":14}]},{"id":"tacopaj","name":"Tacopaj","aliases":["taco paj"],"status":"draft","ingredients":[{"name":"Pajskal","foodId":752,"gramsPer100g":25},{"name":"Tacofärs","foodId":3610,"gramsPer100g":30},{"name":"Tomat","foodId":364,"gramsPer100g":12},{"name":"Crème fraîche","foodId":1719,"gramsPer100g":21},{"name":"Ost","foodId":96,"gramsPer100g":12}]},{"id":"chili-con-carne","name":"Chili con carne","aliases":["chili kon karne","chiliconcarne"],"status":"draft","ingredients":[{"name":"Tillagad nötfärs","foodId":2101,"gramsPer100g":30},{"name":"Kidneybönor","foodId":3816,"gramsPer100g":23},{"name":"Krossade tomater","foodId":422,"gramsPer100g":31},{"name":"Tillagad lök","foodId":448,"gramsPer100g":11},{"name":"Rapsolja","foodId":2189,"gramsPer100g":1.5},{"name":"Vitlök","foodId":371,"gramsPer100g":1.5},{"name":"Chili","foodId":380,"gramsPer100g":1.5},{"name":"Spiskummin","foodId":7199,"gramsPer100g":0.5}]},{"id":"janssons-frestelse","name":"Janssons frestelse","aliases":["jansons frestelse","jansson"],"status":"draft","ingredients":[{"name":"Tillagad potatis","foodId":5153,"gramsPer100g":58},{"name":"Tillagad lök","foodId":448,"gramsPer100g":8},{"name":"Ansjovis","foodId":1265,"gramsPer100g":9},{"name":"Vispgrädde","foodId":1715,"gramsPer100g":19},{"name":"Smör","foodId":29,"gramsPer100g":3},{"name":"Ströbröd","foodId":188,"gramsPer100g":3}]},{"id":"flygande-jakob","name":"Flygande Jakob","status":"draft","ingredients":[{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":42},{"name":"Banan","foodId":553,"gramsPer100g":12},{"name":"Stekt bacon","foodId":1004,"gramsPer100g":10},{"name":"Jordnötter","foodId":1561,"gramsPer100g":6},{"name":"Vispgrädde","foodId":1715,"gramsPer100g":23},{"name":"Chilisås","foodId":1968,"gramsPer100g":7}]},{"id":"caesarsallad","name":"Caesarsallad","variant":"kyckling","status":"draft","ingredients":[{"name":"Romansallat","foodId":2559,"gramsPer100g":32},{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":29},{"name":"Parmesan","foodId":103,"gramsPer100g":8},{"name":"Krutonger","foodId":3247,"gramsPer100g":8},{"name":"Caesardressing","foodId":45,"gramsPer100g":23,"match":"approximate","matchApproved":true}]},{"id":"pad-thai","name":"Pad thai","variant":"kyckling","status":"draft","ingredients":[{"name":"Kokta risnudlar","foodId":4448,"gramsPer100g":43},{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":20},{"name":"Stekt ägg","foodId":1233,"gramsPer100g":7},{"name":"Böngroddar","foodId":330,"gramsPer100g":12},{"name":"Jordnötter","foodId":1561,"gramsPer100g":5},{"name":"Rapsolja","foodId":2189,"gramsPer100g":3},{"name":"Sojasås","foodId":909,"gramsPer100g":10}]},{"id":"ramen","name":"Ramen","variant":"fläsk","status":"draft","ingredients":[{"name":"Ramenbuljong","foodId":1223,"gramsPer100g":45,"match":"approximate","matchApproved":true},{"name":"Kokta ramennudlar","foodId":6786,"gramsPer100g":27,"match":"approximate","matchApproved":true},{"name":"Tillagat fläsk","foodId":1055,"gramsPer100g":12},{"name":"Kokt ägg","foodId":2205,"gramsPer100g":8},{"name":"Tillagad svamp","foodId":2161,"gramsPer100g":6},{"name":"Salladslök","foodId":354,"gramsPer100g":2,"match":"approximate","matchApproved":true}]},{"id":"bibimbap","name":"Bibimbap","status":"draft","ingredients":[{"name":"Kokt ris","foodId":2514,"gramsPer100g":40},{"name":"Stekt entrecôte","foodId":1017,"gramsPer100g":19},{"name":"Stekt ägg","foodId":1233,"gramsPer100g":10},{"name":"Tillagad spenat","foodId":455,"gramsPer100g":7},{"name":"Tillagad morot","foodId":2608,"gramsPer100g":8},{"name":"Böngroddar","foodId":330,"gramsPer100g":8},{"name":"Sesamolja","foodId":38,"gramsPer100g":2},{"name":"Sojasås","foodId":909,"gramsPer100g":6}]},{"id":"nasi-goreng","name":"Nasi goreng","variant":"kyckling","status":"draft","ingredients":[{"name":"Kokt ris","foodId":2514,"gramsPer100g":54},{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":17},{"name":"Stekt ägg","foodId":1233,"gramsPer100g":9},{"name":"Tillagad lök","foodId":448,"gramsPer100g":5},{"name":"Tillagad morot","foodId":2608,"gramsPer100g":6},{"name":"Kokta ärter","foodId":2547,"gramsPer100g":5},{"name":"Rapsolja","foodId":2189,"gramsPer100g":2},{"name":"Söt soja","foodId":910,"gramsPer100g":2}]},{"id":"pokebowl","name":"Pokébowl","aliases":["poké bowl","poke bowl","pokebowl"],"variant":"lax","status":"draft","ingredients":[{"name":"Kokt sushiris","foodId":6782,"gramsPer100g":37},{"name":"Lax","foodId":1255,"gramsPer100g":21},{"name":"Edamame","foodId":5860,"gramsPer100g":10},{"name":"Mango","foodId":574,"gramsPer100g":10},{"name":"Gurka","foodId":339,"gramsPer100g":8},{"name":"Picklad rödlök","foodId":4947,"gramsPer100g":5,"match":"approximate","matchApproved":true},{"name":"Chilimajonnäs","foodId":50,"gramsPer100g":9,"match":"approximate","matchApproved":true}]},{"id":"paella","name":"Paella","variant":"kyckling och räkor","status":"draft","ingredients":[{"name":"Kokt saffransris","foodId":2515,"gramsPer100g":55,"match":"approximate","matchApproved":true},{"name":"Tillagad kyckling","foodId":1170,"gramsPer100g":15},{"name":"Kokta räkor","foodId":1395,"gramsPer100g":12},{"name":"Tillagad paprika","foodId":2610,"gramsPer100g":8},{"name":"Kokta ärter","foodId":2547,"gramsPer100g":5},{"name":"Tillagad lök","foodId":448,"gramsPer100g":3},{"name":"Olivolja","foodId":35,"gramsPer100g":2}]},{"id":"moussaka","name":"Moussaka","status":"draft","ingredients":[{"name":"Tillagad aubergine","foodId":470,"gramsPer100g":30},{"name":"Tillagad lammfärs","foodId":3620,"gramsPer100g":27},{"name":"Krossade tomater","foodId":422,"gramsPer100g":13},{"name":"Tillagad lök","foodId":448,"gramsPer100g":5},{"name":"Béchamelsås","foodId":1985,"gramsPer100g":20},{"name":"Ost","foodId":96,"gramsPer100g":5}]},{"id":"banh-mi","name":"Bánh mì","aliases":["banh mi"],"variant":"fläsk","status":"draft","ingredients":[{"name":"Baguette","foodId":200,"gramsPer100g":41},{"name":"Marinerat tillagat fläsk","foodId":1055,"gramsPer100g":26,"match":"approximate","matchApproved":true},{"name":"Picklad morot och rättika","foodId":289,"gramsPer100g":12,"match":"approximate","matchApproved":true},{"name":"Gurka","foodId":339,"gramsPer100g":8},{"name":"Koriander","foodId":7193,"gramsPer100g":2},{"name":"Chilimajonnäs","foodId":50,"gramsPer100g":11,"match":"approximate","matchApproved":true}]},{"id":"korvstroganoff","name":"Korvstroganoff","aliases":["korv stroganoff"],"status":"draft","ingredients":[{"name":"Tillagad falukorv","foodId":5966,"gramsPer100g":54},{"name":"Tillagad lök","foodId":448,"gramsPer100g":12},{"name":"Tomatpuré","foodId":410,"gramsPer100g":6},{"name":"Matlagningsgrädde","foodId":1717,"gramsPer100g":26},{"name":"Rapsolja","foodId":2189,"gramsPer100g":2}]},{"id":"kottfarssas","name":"Köttfärssås","status":"draft","ingredients":[{"name":"Tillagad nötfärs","foodId":2101,"gramsPer100g":33},{"name":"Krossade tomater","foodId":422,"gramsPer100g":42},{"name":"Tillagad lök","foodId":448,"gramsPer100g":9},{"name":"Kokt morot","foodId":305,"gramsPer100g":8},{"name":"Tomatpuré","foodId":410,"gramsPer100g":5},{"name":"Vitlök","foodId":371,"gramsPer100g":1},{"name":"Rapsolja","foodId":2189,"gramsPer100g":2}]},{"id":"kycklingtacos","name":"Kycklingtacos","aliases":["kycklingtaco","tacos med kyckling"],"status":"draft","ingredients":[{"name":"Tortilla","foodId":5974,"gramsPer100g":22},{"name":"Tacokyckling","foodId":1170,"gramsPer100g":27,"match":"approximate","matchApproved":true},{"name":"Sallad","foodId":340,"gramsPer100g":6},{"name":"Tomat","foodId":364,"gramsPer100g":9},{"name":"Majs","foodId":400,"gramsPer100g":7},{"name":"Ost","foodId":96,"gramsPer100g":10},{"name":"Salsa","foodId":462,"gramsPer100g":9},{"name":"Gräddfil","foodId":1713,"gramsPer100g":10}]},{"id":"kycklinggryta","name":"Kycklinggryta","variant":"krämig med paprika","status":"draft","ingredients":[{"name":"Tillagad kyckling","foodId":3594,"gramsPer100g":38},{"name":"Tillagad paprika","foodId":451,"gramsPer100g":14},{"name":"Tillagad lök","foodId":448,"gramsPer100g":9},{"name":"Matlagningsgrädde","foodId":1717,"gramsPer100g":23},{"name":"Färdig hönsbuljong","foodId":1224,"gramsPer100g":13},{"name":"Vitlök","foodId":371,"gramsPer100g":1},{"name":"Rapsolja","foodId":2189,"gramsPer100g":2}]}]}
+  </script>
   <script type="application/json" id="slvCatalog">
 {
   "version": "2026-07-01",
@@ -4240,6 +4247,160 @@
     return item;
   }
 
+  // Amounts used only when the text does not give a measured weight.
+  const recipePortions = {
+    tacos: 240, kycklingtacos: 240, pizza: 400, kebabpizza: 500, kebabrulle: 400,
+    burrito: 320, quesadilla: 240, enchiladas: 320, tacopaj: 300, "chili-con-carne": 350,
+    "janssons-frestelse": 250, "flygande-jakob": 300, caesarsallad: 350, "pad-thai": 400,
+    ramen: 500, bibimbap: 400, "nasi-goreng": 400, pokebowl: 420, paella: 380,
+    moussaka: 350, "banh-mi": 260, korvstroganoff: 280, kottfarssas: 220, kycklinggryta: 320
+  };
+  const recipePieceWeights = { tacos: 120, kycklingtacos: 120, enchiladas: 160 };
+  const recipeComponentAliases = {
+    bonor: ["kidneybonor", "svarta bonor", "edamame"], ost: ["mozzarella", "parmesan"],
+    sas: ["kebabsas", "salsa", "chilisas", "tomatsas", "enchiladasas", "gochujang", "sojasas", "bechamelsas"],
+    lok: ["rodlok", "tillagad lok", "salladslok"], kottfars: ["notfars", "tillagad notfars", "tacofars", "tillagad lammfars"],
+    kyckling: ["tillagad kyckling", "tacokyckling"], dressing: ["caesardressing", "chilimajonnas", "kebabsas"]
+  };
+  const recipeData = JSON.parse(document.getElementById("standardRecipes").textContent);
+  const recipeByName = new Map();
+  if (recipeData.basis === "per100gPreparedDish" && recipeData.foodCatalog.version === foodCatalog.version) {
+    for (const recipe of recipeData.recipes) {
+      if (!recipePortions[recipe.id] || !recipe.ingredients.every(function (component) {
+        return foodsById.has(component.foodId) && component.gramsPer100g > 0 &&
+          (!component.match || (component.match === "approximate" && component.matchApproved));
+      })) continue;
+      for (const name of [recipe.name, ...(recipe.aliases || [])]) recipeByName.set(foodSearchKey(name), recipe);
+    }
+    for (const [plural, name] of [["chili kon carne", "chili con carne"], ["chili con karne", "chili con carne"], ["pizzor", "pizza"], ["kycklingtacosen", "kycklingtacos"], ["kebabpizzor", "kebabpizza"], ["kebabrullar", "kebabrulle"]]) {
+      if (recipeByName.has(name)) recipeByName.set(plural, recipeByName.get(name));
+    }
+  }
+
+  function recipeWeight(value) { return Math.round(value * 100) / 100; }
+
+  function applyRecipeWeights(item, weights) {
+    const total = weights.reduce(function (a, b) { return a + b; }, 0);
+    if (!(total > 0) || total > 10000) return false;
+    const per100 = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    item.recipeIngredients.forEach(function (component, index) {
+      component.gramsPer100g = weights[index] / total * 100;
+      const food = foodsById.get(component.foodId);
+      for (const key of Object.keys(per100)) per100[key] += food[key] * component.gramsPer100g / 100;
+    });
+    item.per100 = per100;
+    return true;
+  }
+
+  function matchRecipeItem(input) {
+    const text = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim();
+    const [main, ...exclusions] = text.split(/\s+utan\s+/iu);
+    if (exclusions.length > 1) return null;
+    const gramsPattern = /^(?:(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|g)\s+(?:av\s+)?)?(.+?)$/iu;
+    const gramsAtStart = main.match(gramsPattern);
+    if (!gramsAtStart) return null;
+    const gramsAtEnd = main.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|g)$/iu);
+    let name = gramsAtStart[3];
+    let grams = null;
+    if (gramsAtStart[1] || gramsAtEnd) {
+      const unit = gramsAtStart[2] || gramsAtEnd[3];
+      grams = parseNum(gramsAtStart[1] || gramsAtEnd[2]) * (/^k/i.test(unit) ? 1000 : 1);
+      if (!gramsAtStart[1]) name = gramsAtEnd[1];
+    }
+    let count = null;
+    let countUnit = "";
+    if (grams === null) {
+      const prefix = name.match(/^(en halv|ett halvt|halv|halvt|1\/2|½|en|ett|två|tre|fyra|\d+(?:[.,]\d+)?)(?:\s+(portion(?:er)?|st|stycken?|styck|hel(?:a)?)(?:\s+av)?)?\s+/iu);
+      if (prefix) {
+        const word = prefix[1].toLowerCase();
+        if (/halv|1\/2|½/.test(word)) count = 0.5;
+        else count = ({ en:1, ett:1, "två":2, tre:3, fyra:4 })[word] || parseNum(word);
+        countUnit = (prefix[2] || "").toLowerCase();
+        name = name.slice(prefix[0].length);
+      }
+    }
+    name = name.replace(/^hemlagad\s+/iu, "");
+    const recipe = recipeByName.get(foodSearchKey(name));
+    if (!recipe) return null;
+
+    let ingredients = recipe.ingredients;
+    if (exclusions.length) {
+      const keys = exclusions[0].split(/\s+och\s+|,/iu).map(foodSearchKey).filter(Boolean);
+      const matches = (component, key) => {
+        const componentKey = foodSearchKey(component.name);
+        return componentKey === key || componentKey.replace(/^tillagad /, "") === key ||
+          (Object.hasOwn(recipeComponentAliases, key) && recipeComponentAliases[key].includes(componentKey));
+      };
+      if (!keys.length || keys.some(key => !ingredients.some(component => matches(component, key)))) return null;
+      ingredients = ingredients.filter(component => !keys.some(key => matches(component, key)));
+    }
+    const weights = ingredients.map(component => component.gramsPer100g);
+    const remaining = weights.reduce((sum, weight) => sum + weight, 0) / 100;
+    let estimatedGrams = recipePortions[recipe.id];
+    if (count !== null) {
+      const piece = countUnit.startsWith("portion") ? null : recipePieceWeights[recipe.id];
+      estimatedGrams = count * (piece || estimatedGrams);
+    }
+    const amount = grams ?? recipeWeight(estimatedGrams * remaining);
+    if (!(amount > 0) || amount > 10000) return null;
+    const item = {
+      id: uid(), name: recipe.name, amount, unit: "g", schablon: false, nutritionSource: "Standardrecept",
+      quantitySource: grams === null ? "estimate" : "user",
+      quantityExplanation: grams === null ? "Uppskattad mängd från standardreceptet." : "Angiven mängd: " + amount.toLocaleString("sv-SE") + " g.",
+      sourceDetail: recipe.variant || "",
+      recipeId: recipe.id,
+      recipeIngredients: ingredients.map(component => ({ ...component }))
+    };
+    return applyRecipeWeights(item, weights) ? item : null;
+  }
+
+  function planRecipeMeal(text) {
+    const whole = matchRecipeItem(text);
+    if (whole) return { recipes: [whole], remaining: "" };
+    if (/\btotalt\b/iu.test(text) || /\butan\b[\s\S]*?\boch\s+(?!\d|ett?\s|två\s|tre\s|fyra\s)/iu.test(text)) {
+      return { recipes: [], remaining: text };
+    }
+    const pieces = text.split(/\s*(?:[;\n]|,(?!\d)|\s+och\s+)\s*/iu).filter(function (piece) { return piece.trim(); });
+    const recipes = [];
+    const others = [];
+    for (const piece of pieces) {
+      const full = matchRecipeItem(piece);
+      if (full) { recipes.push(full); continue; }
+      const side = piece.match(/^(.+?)\s+med\s+(.+)$/iu);
+      if (side && /^(?:ris|br[oö]d|sallad|pasta|potatis|pommes|nudlar)\b/iu.test(catalogPhrase(side[2]))) {
+        const dish = matchRecipeItem(side[1]);
+        if (dish) { recipes.push(dish); others.push(side[2]); continue; }
+      }
+      others.push(piece);
+    }
+    return { recipes, remaining: recipes.length ? others.join(" och ") : text };
+  }
+
+  function parsePlannedMeal(plan) {
+    if (!plan.remaining) return { items: plan.recipes, warning: null };
+    const parsed = parseMealText(plan.remaining);
+    if (parsed.error) return parsed;
+    return { ...parsed, items: plan.recipes.concat(parsed.items) };
+  }
+
+  function renderRecipeIngredients(item) {
+    if (!item.recipeIngredients) return "";
+    const rows = item.recipeIngredients.map(function (component, index) {
+      const grams = recipeWeight(item.amount * component.gramsPer100g / 100);
+      return '<label class="recipe-component"><span>' + escapeHtml(component.name) + '</span>' +
+        '<span class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-recipe-component="' + index +
+        '" value="' + String(grams).replace(".", ",") + '" aria-label="Mängd ' + escapeHtml(component.name) + ' i gram"><span>g</span></span></label>';
+    }).join("");
+    return '<details class="recipe-details"><summary>Ingredienser</summary>' +
+      (item.sourceDetail ? '<p class="qty muted">Standardvariant · ' + escapeHtml(item.sourceDetail) + '</p>' : '') + rows + '</details>';
+  }
+
+  function refreshRecipeAmounts(row, item) {
+    row.querySelectorAll("[data-recipe-component]").forEach(function (field, index) {
+      field.value = String(recipeWeight(item.amount * item.recipeIngredients[index].gramsPer100g / 100)).replace(".", ",");
+    });
+  }
+
   function findCatalogFoods(query) {
     const key = foodSearchKey(query);
     if (!key) return [];
@@ -4293,6 +4454,8 @@
     const existing = state.review?.items.find(function (item) { return item.id === selection.itemId; });
     if (!existing || existing.unit !== "g") return;
     existing.name = food.name;
+    delete existing.recipeId;
+    delete existing.recipeIngredients;
     applyCatalogNutrition(existing, food);
     state.foodSearch = null;
     state.updatedId = existing.id;
@@ -4500,6 +4663,8 @@
     item.name = food.name || item.name;
     item.per100 = { ...food.per100 };
     item.nutritionSource = "Open Food Facts";
+    delete item.recipeId;
+    delete item.recipeIngredients;
     item.sourceDetail = food.name || "";
     item.offBarcode = food.barcode;
     item.scannedSource = fromBarcode;
@@ -4753,7 +4918,7 @@
           '</div></details>' +
         renderOffOptions(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
-        catalogDetail + '<div class="food-nutrition">' + (pending || !(it.amount > 0) ? '<span aria-label="Näringsvärden väntar på val eller mängd">—</span>' : renderFoodNutrition(t)) + '</div>' +
+        catalogDetail + renderRecipeIngredients(it) + '<div class="food-nutrition">' + (pending || !(it.amount > 0) ? '<span aria-label="Näringsvärden väntar på val eller mängd">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
     }).join("");
     return (
@@ -5265,7 +5430,38 @@
       });
     }
 
-    main.querySelectorAll(".amount-input").forEach(function (inp) {
+    function refreshReviewTotals(row, item) {
+      const qty = row.querySelector(".qty");
+      const macros = row.querySelector(".food-nutrition");
+      if (qty) qty.textContent = item.quantityExplanation;
+      if (macros && !needsGrainBasis(item)) macros.innerHTML = item.amount > 0 ? renderFoodNutrition(itemTotals(item)) : "—";
+      const totalEl = main.querySelector("#reviewTotals");
+      if (totalEl) totalEl.innerHTML = renderReviewTotal(state.review.items);
+      const confirm = main.querySelector("#confirmMeal");
+      if (confirm) confirm.disabled = !canConfirmReview(state.review);
+    }
+
+    main.querySelectorAll("[data-recipe-component]").forEach(function (input) {
+      input.addEventListener("change", function () {
+        const row = input.closest(".foodcard");
+        const item = state.review?.items.find(it => it.id === row.getAttribute("data-item"));
+        const grams = parseNum(input.value);
+        if (!item?.recipeIngredients) return;
+        if (grams === null || grams < 0 || !input.value.trim()) { refreshRecipeAmounts(row, item); return; }
+        const index = Number(input.dataset.recipeComponent);
+        const weights = item.recipeIngredients.map((component, i) => i === index ? grams : component.gramsPer100g * item.amount / 100);
+        if (applyRecipeWeights(item, weights)) {
+          item.amount = recipeWeight(weights.reduce((a, b) => a + b, 0));
+          item.quantitySource = "user";
+          item.quantityExplanation = "Mängderna har justerats i granskningen.";
+          row.querySelector(".food-amount input").value = String(item.amount).replace(".", ",");
+          refreshReviewTotals(row, item);
+        }
+        refreshRecipeAmounts(row, item);
+      });
+    });
+
+    main.querySelectorAll(".food-amount .amount-input").forEach(function (inp) {
       inp.addEventListener("input", function () {
         const id = inp.getAttribute("data-id");
         const item = state.review && state.review.items.find(function (it) { return it.id === id; });
@@ -5275,15 +5471,8 @@
         item.quantitySource = "user";
         item.quantityExplanation = grainAmountExplanation(item);
         const row = inp.closest(".foodcard");
-        const t = itemTotals(item);
-        const qty = row && row.querySelector(".qty");
-        const macros = row && row.querySelector(".food-nutrition");
-        if (qty) qty.textContent = item.quantityExplanation;
-        if (macros && !needsGrainBasis(item)) macros.innerHTML = item.amount > 0 ? renderFoodNutrition(t) : "—";
-        const totalEl = main.querySelector("#reviewTotals");
-        if (totalEl) totalEl.innerHTML = renderReviewTotal(state.review.items);
-        const confirm = main.querySelector("#confirmMeal");
-        if (confirm) confirm.disabled = !canConfirmReview(state.review);
+        if (item.recipeIngredients) refreshRecipeAmounts(row, item);
+        refreshReviewTotals(row, item);
       });
     });
 
@@ -5471,17 +5660,18 @@
     render();
     try {
       let items;
-      if (realAi) {
-        const { status, body } = await callAi(text);
+      const plan = planRecipeMeal(text);
+      if (realAi && plan.remaining) {
+        const { status, body } = await callAi(plan.remaining);
         if (state.review !== review || state.view !== "review") return;
         if (status !== 200 || !Array.isArray(body.items) || !body.items.length) {
           review.addError = body.question?.trim() || body.error || "AI kunde inte tolka tillägget. Försök igen.";
           if ([401, 403, 423].includes(status)) dropPin();
           return;
         }
-        items = mapServerItems(body.items, text);
+        items = plan.recipes.concat(mapServerItems(body.items, plan.remaining));
       } else {
-        const result = parseMealText(text);
+        const result = parsePlannedMeal(plan);
         if (!result.items?.length) {
           review.addError = result.error || "Kunde inte lägga till livsmedlet.";
           return;
@@ -5508,7 +5698,7 @@
 
   function fallbackToExample(text, why) {
     dropPin();
-    const result = parseMealText(text);
+    const result = parsePlannedMeal(planRecipeMeal(text));
     state.aiBusy = false;
     if (result.error) { state.aiError = result.error; render(); return; }
     state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: result.items, warning: null, notice: why };
@@ -5516,18 +5706,18 @@
     go("review");
     enrichOff(state.review, state.review.items);
   }
-  function analyzeWithAi(text) {
+  function analyzeWithAi(text, plan) {
     state.aiBusy = true;
     state.aiError = null;
     render();
-    callAi(text).then(function (r) {
+    callAi(plan.remaining).then(function (r) {
       const b = r.body || {};
       if (r.status === 200 && typeof b.question === "string" && b.question.trim() && !(b.items || []).length) {
         state.aiBusy = false; state.aiError = b.question; render(); return;
       }
       if (r.status === 200 && Array.isArray(b.items) && b.items.length) {
         state.aiBusy = false;
-        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: mapServerItems(b.items, text), warning: null, notice: null };
+        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: plan.recipes.concat(mapServerItems(b.items, plan.remaining)), warning: null, notice: null };
         go("review");
         enrichOff(state.review, state.review.items);
         return;
@@ -5548,12 +5738,13 @@
   function analyzeDraft() {
     const text = analysisText();
     if (!text || state.aiBusy) return;
-    if (state.aiMode === "real" && state.pin) { analyzeWithAi(text); return; }
+    const plan = planRecipeMeal(text);
+    if (state.aiMode === "real" && state.pin && plan.remaining) { analyzeWithAi(text, plan); return; }
     state.aiBusy = true;
     state.aiError = null;
     render();
     window.setTimeout(function () {
-      const result = parseMealText(text);
+      const result = parsePlannedMeal(plan);
       state.aiBusy = false;
       if (result.error) {
         state.aiError = result.error;
@@ -5689,7 +5880,11 @@
       protein: Math.round(tot.protein * 10) / 10,
       carbs: Math.round(tot.carbs * 10) / 10,
       fat: Math.round(tot.fat * 10) / 10,
-      items: items.map(function (item) { return { ...item, per100: { ...item.per100 } }; }),
+      items: items.map(function (item) {
+        const saved = { ...item, per100: { ...item.per100 } };
+        if (item.recipeIngredients) saved.recipeIngredients = item.recipeIngredients.map(component => ({ ...component }));
+        return saved;
+      }),
       example: false
     });
     save();
