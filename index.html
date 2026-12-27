@@ -3189,7 +3189,6 @@
     { id: "goals", label: "Mina mål" },
     { id: "app", label: "Appinställningar" }
   ];
-  const EXAMPLE_STEPS = 4820;
   const CIRC = 2 * Math.PI * 78;
   const KINDS = ["Frukost", "Lunch", "Middag", "Mellanmål"];
   const TEXTER = {
@@ -3798,44 +3797,20 @@
     settingsTab: "goals"
   };
 
-  function exampleData() {
-    const today = startOfDay(new Date());
-    const day = function (offset) { return isoDay(addDays(today, offset)); };
-    const meals = [
-      { id: "ex-bf", name: "Kvarg, havregryn & bär", date: day(0), kind: "Frukost", calories: 450, protein: 40, carbs: 50, fat: 10, example: true },
-      { id: "ex-lu", name: "Lax med potatis", date: day(0), kind: "Lunch", calories: 670, protein: 50, carbs: 55, fat: 28, example: true },
-      { id: "ex-sn", name: "Smörgås & äpple", date: day(0), kind: "Mellanmål", calories: 300, protein: 22, carbs: 30, fat: 10, example: true },
-      { id: "ex-y1", name: "Havregröt & kaffe", date: day(-1), kind: "Frukost", calories: 380, protein: 14, carbs: 58, fat: 8, example: true },
-      { id: "ex-y2", name: "Kyckling, ris & yoghurtsås", date: day(-1), kind: "Lunch", calories: 520, protein: 42, carbs: 60, fat: 12, example: true },
-      { id: "ex-y3", name: "Kebabrulle", date: day(-1), kind: "Middag", calories: 805, protein: 39, carbs: 77, fat: 39, example: true },
-      { id: "ex-y4", name: "Äpple", date: day(-1), kind: "Mellanmål", calories: 275, protein: 3, carbs: 55, fat: 4, example: true }
-    ];
-    const weights = [
-      { id: "ex-w1", date: day(-14), kilograms: 97.4, example: true },
-      { id: "ex-w2", date: day(-11), kilograms: 97.1, example: true },
-      { id: "ex-w3", date: day(-7), kilograms: 97.0, example: true },
-      { id: "ex-w4", date: day(-5), kilograms: 96.8, example: true },
-      { id: "ex-w5", date: day(-3), kilograms: 96.6, example: true },
-      { id: "ex-w6", date: day(-1), kilograms: 96.5, example: true },
-      { id: "ex-w7", date: day(0), kilograms: 96.4, example: true }
-    ];
-    return { meals: meals, weights: weights };
-  }
-
   function load() {
     try {
       const raw = localStorage.getItem(STORE_KEY);
-      if (!raw) return false;
+      if (!raw) return;
       const data = JSON.parse(raw);
-      if (!data || !Array.isArray(data.meals) || !Array.isArray(data.weights)) return false;
-      state.meals = data.meals;
-      state.weights = data.weights;
+      if (!data || !Array.isArray(data.meals) || !Array.isArray(data.weights)) return;
+      state.meals = data.meals.filter(meal => meal.example !== true);
+      state.weights = data.weights.filter(weight => weight.example !== true);
       if (data.appearance) state.appearance = data.appearance;
       if (data.goals) applyGoals(data.goals);
-      return true;
-    } catch (e) {
-      return false;
-    }
+      if (state.meals.length !== data.meals.length || state.weights.length !== data.weights.length) {
+        localStorage.setItem(STORE_KEY, JSON.stringify({ ...data, meals: state.meals, weights: state.weights }));
+      }
+    } catch (e) { /* private mode etc. */ }
   }
 
   function save() {
@@ -4028,12 +4003,9 @@
     const weekGoal = GOALS.calories * 7;
     const weekLeft = weekGoal - weekTotal;
     const scale = Math.max(GOALS.calories, Math.max.apply(null, weekDays.map(function (d) { return d.cal; })), 1);
-    const hasExample = mealsOn(today).some(function (m) { return m.example; });
     const w = latestWeight();
     const sparkPoints = state.weights.slice().sort(function (a, b) { return a.date < b.date ? -1 : 1; }).slice(-7);
     const spark = sparkSVG(sparkPoints, 130, 35);
-    const stepPct = Math.min(EXAMPLE_STEPS / GOALS.steps, 1) * 100;
-    const stepLeft = Math.max(GOALS.steps - EXAMPLE_STEPS, 0);
 
     let bars = "";
     weekDays.forEach(function (d, i) {
@@ -4048,8 +4020,7 @@
     };
 
     return (
-      '<div class="row"><p class="muted">' + formatDateLong(new Date(), true) + '</p>' +
-        (hasExample ? '<span class="demo">Exempeldata</span>' : "") + "</div>" +
+      '<p class="muted">' + formatDateLong(new Date(), true) + '</p>' +
       "<h1>Din översikt</h1>" +
       '<section class="panel">' +
         "<h2>Dagens mål</h2>" +
@@ -4078,15 +4049,13 @@
           "<h2>Vikt</h2>" +
           '<div class="metric">' + (w ? dec(w.kilograms) : "–") + ' <small>kg</small></div>' +
           '<p class="muted">Mål ' + num(GOALS.targetWeight) + " kg</p>" +
-          (w ? '<p class="muted" style="margin-top:4px">' + formatDateShort(w.date) + (w.example ? " · exempeldata" : "") + "</p>" : '<p class="muted" style="margin-top:4px">Ingen registrering ännu</p>') +
+          (w ? '<p class="muted" style="margin-top:4px">' + formatDateShort(w.date) + "</p>" : '<p class="muted" style="margin-top:4px">Ingen registrering ännu</p>') +
           spark +
         "</button>" +
         '<section class="panel steps-card">' +
           "<h2>Dagens steg</h2>" +
-          '<div class="metric">' + num(EXAMPLE_STEPS) + "</div>" +
-          '<p class="muted">av ' + num(GOALS.steps) + " steg</p>" +
-          '<div class="track" style="margin-top:20px"><div class="fill" style="width:' + stepPct.toFixed(1) + '%"></div></div>' +
-          '<p class="muted" style="margin-top:9px">' + num(stepLeft) + ' kvar · <span class="chip">exempeldata</span></p>' +
+          '<div class="metric">–</div>' +
+          '<p class="muted">Ingen stegdata</p>' +
         "</section>" +
       "</div>" +
       '<p class="note">Webbdemo · måltider och vikt sparas i den här webbläsaren</p>' +
@@ -5158,7 +5127,6 @@
     const avg = weekWeights.length ? weekWeights.reduce(function (s, w) { return s + w.kilograms; }, 0) / weekWeights.length : null;
     const existing = weightOn(state.weightDate);
     const today = isToday(parseISODay(state.weightDate));
-    const hasExample = weekWeights.some(function (w) { return w.example; }) || (latest && latest.example);
     const val = parseNum(state.weightValue);
     const valid = val != null && val > 0 && val <= 500 && !isFutureDay(parseISODay(state.weightDate));
 
@@ -5169,7 +5137,6 @@
         '<p class="muted">Senaste registrering' + (latest ? (isToday(parseISODay(latest.date)) ? " · idag" : " · " + formatDateShort(latest.date)) : "") + "</p>" +
         '<div class="big" style="margin:12px 0">' + (latest ? dec(latest.kilograms) : "–") + ' <span style="font-size:18px;color:var(--kk-muted)">kg</span></div>' +
         '<div class="row"><span class="muted">' + (changeText || "Ingen vikt ännu") + '</span><span class="muted">Mål ' + num(GOALS.targetWeight) + " kg</span></div>" +
-        (hasExample && latest && latest.example ? '<p class="demo" style="margin-top:10px">Exempeldata</p>' : "") +
       "</section>" +
       '<section class="panel">' +
         '<div class="date-nav">' +
@@ -5193,7 +5160,7 @@
           '<input type="text" inputmode="decimal" id="weightInput" placeholder="Vikt, till exempel 96,4" onfocus="this.select()" value="' + escapeHtml(state.weightValue) + '" aria-label="Vikt i kilogram">' +
           '<span class="muted">kg</span>' +
         "</div>" +
-        (existing ? '<p class="muted" style="margin-top:8px">Sparat denna dag: ' + dec(existing.kilograms) + " kg" + (existing.example ? " (exempeldata)" : "") + "</p>" : "") +
+        (existing ? '<p class="muted" style="margin-top:8px">Sparat denna dag: ' + dec(existing.kilograms) + " kg" + "</p>" : "") +
         (state.weightError ? '<p class="error">' + escapeHtml(state.weightError) + "</p>" : "") +
         (state.weightMessage ? '<p class="ok">' + escapeHtml(state.weightMessage) + "</p>" : "") +
       "</section>" +
@@ -5264,7 +5231,7 @@
       const rows = list.map(function (m) {
         return '<div class="listrow">' +
           '<div class="row"><span>' + escapeHtml(m.name) + "</span><span>" + num(m.calories) + " kcal</span></div>" +
-          '<p class="muted" style="margin-top:6px">' + escapeHtml(m.kind) + (m.example ? " · exempeldata" : "") + "</p>" +
+          '<p class="muted" style="margin-top:6px">' + escapeHtml(m.kind) + "</p>" +
           '<p class="muted">Protein ' + num(m.protein) + " g · Kolhydrater " + num(m.carbs) + " g · Fett " + num(m.fat) + " g</p>" +
         "</div>";
       }).join("");
@@ -5340,8 +5307,6 @@
   }
   function renderSettingsApp() {
     const theme = state.appearance;
-    const hasExampleEntries = state.meals.some(function (meal) { return meal.example; }) ||
-      state.weights.some(function (weight) { return weight.example; });
     const opt = function (value, label) {
       return '<button type="button" class="meal-btn' + (theme === value ? " selected" : "") + '" data-appearance="' + value + '">' + label + (theme === value ? icon("check", 14) : "") + "</button>";
     };
@@ -5368,7 +5333,6 @@
       '<section class="panel">' +
         "<h2>Om demon</h2>" +
         '<p class="hint">Måltider, vikt och mål sparas i den här webbläsaren.</p>' +
-        (hasExampleEntries ? '<button type="button" class="secondary" id="clearExampleEntries" style="width:100%;margin-top:14px">Rensa exempelposter</button>' : '') +
       "</section>" +
       "</div>"
     );
@@ -5807,24 +5771,7 @@
         render();
       });
     });
-    click("clearExampleEntries", function () {
-      state.modal = {
-        title: "Rensa exempelposter?",
-        body: "Exempelmåltider och exempelvikter tas bort. Dina egna registreringar och mål sparas.",
-        confirm: "Rensa exempelposter",
-        cancel: "Avbryt",
-        onConfirm: function () {
-          const currentWeight = weightOn(state.weightDate);
-          if (currentWeight && currentWeight.example) state.weightValue = "";
-          state.meals = state.meals.filter(function (meal) { return !meal.example; });
-          state.weights = state.weights.filter(function (weight) { return !weight.example; });
-          save();
-          toast("Exempelposter rensade");
-          go("overview");
-        }
-      };
-      renderModal();
-    });
+
   }
 
   function analysisText() {
@@ -6268,13 +6215,7 @@
   }
 
   function init() {
-    const loaded = load();
-    if (!loaded) {
-      const ex = exampleData();
-      state.meals = ex.meals;
-      state.weights = ex.weights;
-      save();
-    }
+    load();
     const existingToday = weightOn(isoDay(new Date()));
     state.weightValue = existingToday ? dec(existingToday.kilograms) : "";
     setupTabs();
