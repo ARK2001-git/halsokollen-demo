@@ -4277,6 +4277,37 @@
     }
   }
 
+  function compactRecipeName(name) { return foodSearchKey(name).replace(/ /g, ""); }
+
+  const recipeSpellings = [...recipeByName].map(([name, recipe]) => [compactRecipeName(name), recipe]);
+
+  function isSingleRecipeTypo(a, b) {
+    if (Math.abs(a.length - b.length) > 1 || a === b) return false;
+    if (a.length > b.length) [a, b] = [b, a];
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    if (a.length < b.length) return a.slice(i) === b.slice(i + 1);
+    return a.slice(i + 1) === b.slice(i + 1) ||
+      (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
+  }
+
+  function recipeNameMatches(name) {
+    const exact = recipeByName.get(foodSearchKey(name));
+    if (exact) return [exact];
+    const compact = compactRecipeName(name);
+    if (!compact || /\d/u.test(compact)) return [];
+    const sameSpelling = new Set(recipeSpellings.filter(([key]) => key === compact).map(([, recipe]) => recipe));
+    if (sameSpelling.size) return [...sameSpelling];
+    // Keep an exact food catalogue entry ahead of a guessed dish name.
+    if (compact.length < 4 || catalogMatch(name)) return [];
+    return [...new Set(recipeSpellings.filter(([key]) => isSingleRecipeTypo(compact, key)).map(([, recipe]) => recipe))];
+  }
+
+  function uniqueRecipeName(name) {
+    const matches = recipeNameMatches(name);
+    return matches.length === 1 ? matches[0] : null;
+  }
+
   function recipeWeight(value) { return Math.round(value * 100) / 100; }
 
   function applyRecipeWeights(item, weights) {
@@ -4292,14 +4323,16 @@
     return true;
   }
 
-  function matchRecipeItem(input) {
-    const text = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim();
+  function matchRecipeItem(input, resolveName = uniqueRecipeName) {
+    const text = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim()
+      .replace(/^(\d+(?:[.,]\d+)?\s*(?:kg|kilo|gram|g|st))(?=\p{L})/iu, "$1 ")
+      .replace(/^(\d+(?:[.,]\d+)?)(?=\p{L})/u, "$1 ");
     const [main, ...exclusions] = text.split(/\s+utan\s+/iu);
     if (exclusions.length > 1) return null;
     const gramsPattern = /^(?:(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|g)\s+(?:av\s+)?)?(.+?)$/iu;
     const gramsAtStart = main.match(gramsPattern);
     if (!gramsAtStart) return null;
-    const gramsAtEnd = main.match(/^(.+?)\s+(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|g)$/iu);
+    const gramsAtEnd = main.match(/^(.+?)\s*(\d+(?:[.,]\d+)?)\s*(kg|kilo|gram|g)$/iu);
     let name = gramsAtStart[3];
     let grams = null;
     if (gramsAtStart[1] || gramsAtEnd) {
@@ -4320,7 +4353,7 @@
       }
     }
     name = name.replace(/^hemlagad\s+/iu, "");
-    const recipe = recipeByName.get(foodSearchKey(name));
+    const recipe = resolveName(name);
     if (!recipe) return null;
 
     let ingredients = recipe.ingredients;
@@ -4355,8 +4388,17 @@
   }
 
   function planRecipeMeal(text) {
-    const whole = matchRecipeItem(text);
+    let matches;
+    const whole = matchRecipeItem(text, function (name) {
+      matches = recipeNameMatches(name);
+      return matches.length === 1 ? matches[0] : null;
+    });
     if (whole) return { recipes: [whole], remaining: "" };
+    if (matches?.length > 1) {
+      const choices = matches.map(recipe => matchRecipeItem(text, () => recipe)).filter(Boolean);
+      if (choices.length === 1) return { recipes: choices, remaining: "" };
+      if (choices.length > 1) return { recipes: [], remaining: "", choices };
+    }
     if (/\btotalt\b/iu.test(text) || /\butan\b[\s\S]*?\boch\s+(?!\d|ett?\s|två\s|tre\s|fyra\s)/iu.test(text)) {
       return { recipes: [], remaining: text };
     }
@@ -4888,7 +4930,7 @@
   }
 
   function canConfirmReview(review) {
-    return !review.addBusy && review.items.length > 0 &&
+    return !review.addBusy && !review.recipeChoice && review.items.length > 0 &&
       review.items.every(function (item) { return item.amount > 0 && !needsGrainBasis(item); });
   }
 
@@ -4927,9 +4969,12 @@
       '<p class="muted" style="margin:4px 0 8px">' + escapeHtml(r.kind) + " · " + formatDateLong(r.date, false) + "</p>" +
       '<p class="hint" style="margin-bottom:10px">' + TEXTER.hint + "</p>" +
       rows +
+      (r.recipeChoice ? '<section class="panel" aria-label="Välj maträtt"><p>Vilken maträtt menade du?</p>' +
+        r.recipeChoice.options.map((item, index) => '<button type="button" class="secondary" data-recipe-choice="' + index +
+          '" style="width:100%;margin-top:6px">' + escapeHtml(item.name) + '</button>').join("") + '</section>' : '') +
       '<label for="addRowText">Lägg till rad</label>' +
-      '<input id="addRowText" type="text" aria-label="Nytt livsmedel" value="' + escapeHtml(r.addText || "") + '"' + (r.addBusy ? " disabled" : "") + '>' +
-      '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px"' + (r.addBusy || !r.addText?.trim() ? " disabled" : "") + '>' + (r.addBusy ? "Analyserar tillägg…" : "Lägg till") + '</button>' +
+      '<input id="addRowText" type="text" aria-label="Nytt livsmedel" value="' + escapeHtml(r.addText || "") + '"' + (r.addBusy || r.recipeChoice ? " disabled" : "") + '>' +
+      '<button type="button" class="secondary" id="addRow" style="width:100%;margin-top:8px"' + (r.addBusy || r.recipeChoice || !r.addText?.trim() ? " disabled" : "") + '>' + (r.addBusy ? "Analyserar tillägg…" : "Lägg till") + '</button>' +
       (r.addError ? '<p class="error" role="alert">' + escapeHtml(r.addError) + '</p>' : '') +
       '<div class="review-footer">' +
         '<div class="review-total"><p class="review-total-label">Totalt</p><div id="reviewTotals">' + renderReviewTotal(items) + '</div></div>' +
@@ -5257,6 +5302,21 @@
       button.addEventListener("click", function () {
         const item = state.review.items.find(function (row) { return row.id === button.dataset.searchFood; });
         if (item) openFoodSearch(item);
+      });
+    });
+    main.querySelectorAll("[data-recipe-choice]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const review = state.review;
+        const choice = review?.recipeChoice;
+        const item = choice?.options[Number(button.dataset.recipeChoice)];
+        if (!item) return;
+        review.items.push(item);
+        if (choice.addText) {
+          review.description = review.description ? review.description + ", " + choice.addText : choice.addText;
+          review.addText = "";
+        }
+        review.recipeChoice = null;
+        render();
       });
     });
     click("openRegisterHistory", openRegistration);
@@ -5652,7 +5712,7 @@
   async function addReviewItems() {
     const review = state.review;
     const text = review?.addText?.trim();
-    if (!text || review.addBusy) return;
+    if (!text || review.addBusy || review.recipeChoice) return;
 
     const realAi = state.aiMode === "real" && state.pin;
     review.addError = null;
@@ -5661,6 +5721,10 @@
     try {
       let items;
       const plan = planRecipeMeal(text);
+      if (plan.choices) {
+        review.recipeChoice = { options: plan.choices, addText: text };
+        return;
+      }
       if (realAi && plan.remaining) {
         const { status, body } = await callAi(plan.remaining);
         if (state.review !== review || state.view !== "review") return;
@@ -5756,6 +5820,7 @@
         date: state.mealDraft.date,
         kind: state.mealDraft.kind,
         items: result.items,
+        recipeChoice: plan.choices ? { options: plan.choices } : null,
         warning: result.warning || null,
         notice: null
       };
