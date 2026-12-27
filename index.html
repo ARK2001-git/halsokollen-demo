@@ -3339,6 +3339,25 @@
     });
   }
 
+  const servingPrefix = /^\s*(\d+(?:[.,]\d+)?|en|ett|två|tre|fyra)\s+(?:(?:små|liten|stora|stor|medelstora|medelstor|djupa|djup|fulla|full)\s+)?(portion(?:er)?|tallrik(?:ar)?|skål(?:ar)?)(?!\p{L})(?:\s+(?:av|med)(?=\s+\S))?\s*/iu;
+
+  function servingAmount(text) {
+    const match = text.match(servingPrefix);
+    if (!match) return null;
+    const count = ({ en: 1, ett: 1, två: 2, tre: 3, fyra: 4 })[match[1].toLowerCase()] ?? parseNum(match[1]);
+    return { count, label: match[2].toLowerCase(), length: match[0].length };
+  }
+
+  function foodDescription(text) {
+    return text.trim().replace(/^(?:jag (?:åt|äter|drack|har ätit|har druckit)|åt|drack)\s+/iu, "")
+      .replace(/\s+till\s+(?:frukost|lunch|middag|mellanmål)[.!?]*$/iu, "").trim();
+  }
+
+  function estimatedServingWeight(food, label) {
+    if (food?.u === "g" && food.def > 0) return food.def;
+    return label.startsWith("tallrik") ? 300 : 250;
+  }
+
   /* Explicit unit detection, same idea as ExplicitAmounts.swift */
   const UNIT_RE = /(?<![\p{L}\d.,−-])(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\b/giu;
   function explicitAmounts(text) {
@@ -3468,6 +3487,10 @@
   function parseMealText(text) {
     const raw = text.trim();
     if (!raw) return { items: [], error: "Skriv vad du har ätit eller druckit." };
+    if (catalogMatch(catalogPhrase(raw))) {
+      const item = interpretPart(raw);
+      if (item) return { items: [item], warning: null };
+    }
     const normalized = raw.replace(/&/g, " och ");
     const parts = normalized.split(/\s*(?:\.+(?=\s|$)|,(?!\d)|;|\n|(?:\s+och\s+)|\s+med\s+)\s*/).map(function (s) { return s.trim(); }).filter(Boolean);
     const cleaned = [];
@@ -3498,15 +3521,18 @@
 
   function unknownItem(part) {
     const name = catalogPhrase(part);
+    const serving = servingAmount(foodDescription(part));
     const measurement = explicitAmounts(part)[0]?.split(" ");
     const unit = measurement && measurement[1] !== "g" ? "ml" : "g";
-    const amount = measurement ? toMl(parseNum(measurement[0]), measurement[1]) : 100;
+    const amount = measurement ? toMl(parseNum(measurement[0]), measurement[1]) :
+      serving ? serving.count * estimatedServingWeight(null, serving.label) : 100;
     const visad = name ? name.charAt(0).toLocaleUpperCase("sv-SE") + name.slice(1) : "Livsmedel";
     return {
       id: uid(), name: visad, amount, unit, schablon: false, sourceDetail: "",
       per100: { kcal: 150, protein: 8, carbs: 15, fat: 5 },
       quantitySource: measurement ? "user" : "estimate",
-      quantityExplanation: measurement ? amount + " " + unit + " angivet." : "≈ en portion, uppskattad av AI",
+      quantityExplanation: measurement ? amount + " " + unit + " angivet." :
+        serving ? "≈ " + serving.count + " " + serving.label + ", uppskattad mängd" : "≈ en portion, uppskattad av AI",
       nutritionSource: TEXTER.uppskattad
     };
   }
@@ -3584,6 +3610,7 @@
   function interpretPart(part) {
     const catalogFood = catalogMatch(catalogPhrase(part));
     const estimated = findFood(part);
+    const serving = servingAmount(foodDescription(part));
     if (!estimated && !catalogFood) return null;
     const food = estimated || { name: catalogFood.name, u: "g", def: 100, kcal: 150, p: 8, c: 15, f: 5 };
 
@@ -3623,6 +3650,10 @@
       else { unit = "ml"; amount = toMl(amount, u); }
       source = "user";
       explanation = "Angiven mängd: " + String(unitM[1]).replace(".", ",") + " " + u + ".";
+    } else if (serving) {
+      amount = serving.count * estimatedServingWeight(estimated, serving.label);
+      unit = "g";
+      explanation = "≈ " + serving.count + " " + serving.label + ", uppskattad mängd";
     } else if (household) {
       const count = parseNum(household[1]);
       const word = household[2].toLowerCase();
@@ -4119,7 +4150,7 @@
   });
   const foodsById = new Map(foodCatalog.foods.map(function (food) { return [food.id, food]; }));
 
-  // Match whole names and known variants. The manual picker can use broader search.
+  // Prefer known variants and whole names. Only complete a unique catalogue name.
   function catalogLookupKey(value) {
     return foodSearchKey(value)
       .replace(/\b(ra|ratt|raa)\b/g, "ra")
@@ -4133,11 +4164,30 @@
 
   const preparationPattern = /\b(ra|kokt|stekt|grillad|bakad|torrt)\b/;
   const exactCatalog = new Map();
+  const compactCatalog = new Map();
+  const catalogPrefixes = new Map();
   function sortedFoodKey(key) { return key.split(" ").sort().join(" "); }
 
+  function indexCatalogName(index, key, food) {
+    if (!index.has(key)) index.set(key, food);
+    else if (index.get(key) !== food) index.set(key, null);
+  }
+
   indexedFoods.forEach(function (entry) {
-    const key = sortedFoodKey(catalogLookupKey(entry.food.name));
-    exactCatalog.set(key, exactCatalog.has(key) ? null : entry.food);
+    const name = catalogLookupKey(entry.food.name);
+    indexCatalogName(exactCatalog, sortedFoodKey(name), entry.food);
+    indexCatalogName(compactCatalog, name.replace(/ /g, ""), entry.food);
+
+    const words = name.split(" ");
+    for (let length = 1; length < words.length; length++) {
+      const prefix = words.slice(0, length).join(" ");
+      if (prefix.length >= 6) indexCatalogName(catalogPrefixes, prefix, entry.food);
+    }
+  });
+
+  Object.entries(foodCatalog.aliases).forEach(function ([name, id]) {
+    const food = foodsById.get(id);
+    if (food) indexCatalogName(compactCatalog, name.replace(/ /g, ""), food);
   });
 
   function catalogMatch(query, preparation) {
@@ -4147,13 +4197,22 @@
       catalogLookupKey(preparation || "").match(preparationPattern)?.[0];
     const base = key.replace(preparationPattern, "").replace(/\s+/g, " ").trim();
     const candidate = prep ? base + " " + prep : base;
-    const alias = Object.hasOwn(foodCatalog.aliases, candidate) ? foodCatalog.aliases[candidate] : null;
-    return foodsById.get(alias) || exactCatalog.get(sortedFoodKey(candidate)) || null;
+    const alias = Object.hasOwn(foodCatalog.aliases, candidate) ? foodsById.get(foodCatalog.aliases[candidate]) : null;
+    if (alias) return alias;
+    const exactKey = sortedFoodKey(candidate);
+    if (exactCatalog.has(exactKey)) return exactCatalog.get(exactKey);
+
+    const compact = candidate.replace(/ /g, "");
+    if (compact.length >= 6 && compactCatalog.has(compact)) return compactCatalog.get(compact);
+
+    const prefix = catalogPrefixes.get(key);
+    if (prefix && (!prep || catalogLookupKey(prefix.name).match(preparationPattern)?.[0] === prep)) return prefix;
+    return null;
   }
 
   function catalogPhrase(text) {
-    return text.replace(/^\s*(?:jag (?:åt|äter|drack|har ätit|har druckit)|åt|drack)\s+/iu, "")
-      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|portioner|portion|tallrikar|tallrik|skålar|skål|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
+    return foodDescription(text).replace(servingPrefix, "")
+      .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
       .replace(/^\s*\d+(?:[.,]\d+)?\s+/u, "").trim();
   }
 
@@ -4359,8 +4418,9 @@
   }
 
   function matchRecipeItem(input, resolveName = uniqueRecipeName) {
-    const text = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim()
-      .replace(/\s+till\s+(?:frukost|lunch|middag|mellanmål)$/iu, "").trim()
+    const entered = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim()
+      .replace(/\s+till\s+(?:frukost|lunch|middag|mellanmål)$/iu, "").trim();
+    const text = servingAmount(entered) ? entered : entered
       .replace(/^(\d+(?:[.,]\d+)?\s*(?:kg|kilo|gram|g|st))(?=\p{L})/iu, "$1 ")
       .replace(/^(\d+(?:[.,]\d+)?)(?=\p{L})/u, "$1 ");
     const [main, ...exclusions] = text.split(/\s+utan\s+/iu);
@@ -4378,8 +4438,13 @@
     }
     let count = null;
     let countUnit = "";
-    const prefix = name.match(/^(en halv|ett halvt|halv|halvt|1\/2|½|en|ett|två|tre|fyra|\d+(?:[.,]\d+)?)(?:\s+(portion(?:er)?|tallrik(?:ar)?|skål(?:ar)?|st|stycken?|styck|hel(?:a)?)(?:\s+(?:av|med))?)?\s+/iu);
-    if (prefix) {
+    const serving = servingAmount(name);
+    const prefix = serving ? null : name.match(/^(en halv|ett halvt|halv|halvt|1\/2|½|en|ett|två|tre|fyra|\d+(?:[.,]\d+)?)(?:\s+(portion(?:er)?|tallrik(?:ar)?|skål(?:ar)?|st|stycken?|styck|hel(?:a)?)(?:\s+(?:av|med))?)?\s+/iu);
+    if (serving) {
+      count = serving.count;
+      countUnit = serving.label;
+      name = name.slice(serving.length);
+    } else if (prefix) {
       const word = prefix[1].toLowerCase();
       if (/halv|1\/2|½/.test(word)) count = 0.5;
       else count = ({ en:1, ett:1, "två":2, tre:3, fyra:4 })[word] || parseNum(word);
@@ -5785,8 +5850,9 @@
     const parts = description.split(/,(?!\d)|[;\n]|\s+och\s+/iu);
     const nameWords = item.name.toLowerCase().match(/\p{L}{3,}/gu) || [];
     const counted = parts.filter(function (part) {
-      const count = part.match(countPattern);
-      return count && parseNum(count[1]) === item.amount && !explicitAmounts(part).length;
+      const serving = servingAmount(foodDescription(part));
+      const count = serving?.count ?? parseNum(part.match(countPattern)?.[1] || "");
+      return count === item.amount && !explicitAmounts(part).length;
     });
     const matched = counted.filter(function (part) {
       const words = part.toLowerCase().match(/\p{L}+/gu) || [];
@@ -5795,15 +5861,17 @@
     const part = matched.length === 1 ? matched[0] : itemCount === 1 && counted.length === 1 && parts.length === 1 ? counted[0] : null;
     if (!part || item.amount <= 0) return item;
 
-    const label = part.match(countPattern)[2].toLowerCase();
+    const serving = servingAmount(foodDescription(part));
+    const label = serving?.label || part.match(countPattern)[2].toLowerCase();
     const details = item.quantityExplanation;
     const eachMatch = details.match(/(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s*(?:per\s+|\/\s*)(?:\p{L}+)/iu) ||
       details.match(/(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\s*(?:styck|vardera)\b/iu) ||
       details.match(/(?:à|×)\s*(?:ca\.?\s*|cirka\s+|≈\s*)?(\d+(?:[.,]\d+)?)\s*(milliliter|centiliter|deciliter|gram|ml|cl|dl|g)\b/iu);
     const bread = /^skiv(?:a|or)$/.test(label) && /bröd/iu.test(item.name) ? findFood(item.name) : null;
-    if (!eachMatch && !bread?.piece) return item;
-    const statedUnit = eachMatch ? unitFromToken(eachMatch[2]) : bread.u;
-    const statedAmount = eachMatch ? parseNum(eachMatch[1]) : bread.piece;
+    if (!eachMatch && !bread?.piece && !serving) return item;
+    const statedUnit = eachMatch ? unitFromToken(eachMatch[2]) : bread?.u || "g";
+    const statedAmount = eachMatch ? parseNum(eachMatch[1]) :
+      bread?.piece || estimatedServingWeight(findFood(item.name), label);
     const unit = statedUnit === "g" ? "g" : "ml";
     const each = unit === "g" ? statedAmount : toMl(statedAmount, statedUnit);
     const amount = item.amount * each;
@@ -5815,7 +5883,20 @@
       quantityExplanation: "≈ " + item.amount.toLocaleString("sv-SE") + " " + label + " × " + each.toLocaleString("sv-SE") + " " + unit
     });
   }
+  function matchingFoodInput(item, parts) {
+    if (parts.length < 2) return "";
+    const names = [item.name, item.search].filter(Boolean).map(catalogLookupKey);
+    const matches = parts.filter(function (part) {
+      const key = catalogLookupKey(catalogPhrase(part));
+      return key && names.some(function (name) {
+        return key === name || key.startsWith(name + " ") || key.endsWith(" " + name);
+      });
+    });
+    return matches.length === 1 ? matches[0] : "";
+  }
+
   function mapServerItems(list, description) {
+    const parts = description.split(/,(?!\d)|[;\n]|\s+och\s+/iu).map(part => part.trim()).filter(Boolean);
     const used = {};
     return list.map(function (i) {
       const per = i.per100 || {};
@@ -5832,15 +5913,16 @@
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
       const corrected = correctCountedAmount(item, description, list.length);
-      if (list.length === 1 && canUseCatalogNutrition(corrected)) {
-        const recipe = recipeAfterAiCorrection(item.name, description);
+      const written = list.length === 1 ? description : matchingFoodInput(i, parts);
+      if (written && canUseCatalogNutrition(corrected)) {
+        const recipe = recipeAfterAiCorrection(item.name, written);
         if (recipe) return recipe;
       }
-      const input = grainInput(i.name || "", description, list.length);
+      const input = written || grainInput(i.name || "", description, list.length);
       const grain = applyGrainChoices(corrected, input, i.grainBasis?.options);
       if (grain || !canUseCatalogNutrition(corrected)) return grain || corrected;
 
-      const phrase = list.length === 1 ? catalogPhrase(description) : "";
+      const phrase = catalogPhrase(written);
       const preparation = catalogLookupKey(phrase).match(preparationPattern)?.[0] || i.preparation;
       const food = catalogMatch(phrase, preparation) || catalogMatch(i.name || "", preparation) ||
         catalogMatch(i.search || "", preparation);
