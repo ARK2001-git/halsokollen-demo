@@ -5210,6 +5210,43 @@
       "</svg>";
   }
 
+  function clearMealDay(date) {
+    try {
+      const data = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (!data || !Array.isArray(data.meals)) return false;
+      const meals = data.meals.filter(meal => meal.date !== date);
+      localStorage.setItem(STORE_KEY, JSON.stringify({ ...data, meals }));
+      state.meals = meals;
+      return true;
+    } catch (error) {
+      return false;
+    }
+  }
+
+  function confirmClearMealDay(date) {
+    const day = formatHistoryDay(date);
+    const count = state.meals.filter(meal => meal.date === date).length;
+    if (!count) {
+      state.modal = { title: "Inga måltider att rensa", body: "Det finns inga sparade måltider för " + day + " i den här webbläsaren.", cancel: "Stäng" };
+      return;
+    }
+    const label = count === 1 ? "1 måltid" : count + " måltider";
+    state.modal = {
+      title: "Rensa måltider?",
+      body: label + " från " + day + " tas bort.",
+      confirm: "Rensa måltider",
+      onConfirm: function () {
+        if (!clearMealDay(date)) {
+          toast("Kunde inte rensa måltiderna.");
+          return;
+        }
+        state.savedBanner = null;
+        toast("Måltiderna från " + day + " har rensats.");
+        render();
+      }
+    };
+  }
+
   function renderHistory() {
     const days = {};
     state.meals.forEach(function (m) {
@@ -5236,7 +5273,7 @@
         "</div>";
       }).join("");
       return '<section class="panel"><div class="row"><h2>' + formatHistoryDay(day) + "</h2><span>" + num(total) + " kcal</span></div>" +
-        rows + "</section>";
+        rows + '<button type="button" class="secondary" data-clear-meal-day="' + escapeHtml(day) + '" style="width:100%;margin-top:12px">Rensa dagens måltider</button></section>';
     }).join("");
     return '<p class="muted">Dina registreringar</p><h1>Historik</h1>' +
       (state.savedBanner ? '<button type="button" class="saved-banner" id="dismissSaved">✓ ' + escapeHtml(state.savedBanner) + "</button>" : "") +
@@ -5410,6 +5447,12 @@
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", fn);
     };
+    main.querySelectorAll("[data-clear-meal-day]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        confirmClearMealDay(button.dataset.clearMealDay);
+        renderModal();
+      });
+    });
     click("closeFoodSearch", function () {
       const selection = state.foodSearch;
       if (selection.ingredient && selection.foodId) {
@@ -6220,7 +6263,10 @@
     state.weightValue = existingToday ? dec(existingToday.kilograms) : "";
     setupTabs();
     applyTheme();
-    const shot = new URLSearchParams(location.search).get("steg");
+    const query = new URLSearchParams(location.search);
+    const shot = query.get("steg");
+    const clearDate = query.get("rensa-mat") || "";
+    const clearRequested = /^\d{4}-\d{2}-\d{2}$/.test(clearDate) && isoDay(parseISODay(clearDate)) === clearDate;
     if (shot) {
       document.body.classList.add("shot");
       state.appearance = "dark";
@@ -6242,7 +6288,11 @@
         state.view = "review";
       }
     }
-    setupGate(!!shot);
+    if (clearRequested) {
+      state.view = "history";
+      confirmClearMealDay(clearDate);
+    }
+    setupGate(!!shot || clearRequested);
     render();
   }
 
