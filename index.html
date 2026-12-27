@@ -4378,15 +4378,13 @@
     }
     let count = null;
     let countUnit = "";
-    if (grams === null) {
-      const prefix = name.match(/^(en halv|ett halvt|halv|halvt|1\/2|½|en|ett|två|tre|fyra|\d+(?:[.,]\d+)?)(?:\s+(portion(?:er)?|st|stycken?|styck|hel(?:a)?)(?:\s+av)?)?\s+/iu);
-      if (prefix) {
-        const word = prefix[1].toLowerCase();
-        if (/halv|1\/2|½/.test(word)) count = 0.5;
-        else count = ({ en:1, ett:1, "två":2, tre:3, fyra:4 })[word] || parseNum(word);
-        countUnit = (prefix[2] || "").toLowerCase();
-        name = name.slice(prefix[0].length);
-      }
+    const prefix = name.match(/^(en halv|ett halvt|halv|halvt|1\/2|½|en|ett|två|tre|fyra|\d+(?:[.,]\d+)?)(?:\s+(portion(?:er)?|tallrik(?:ar)?|skål(?:ar)?|st|stycken?|styck|hel(?:a)?)(?:\s+(?:av|med))?)?\s+/iu);
+    if (prefix) {
+      const word = prefix[1].toLowerCase();
+      if (/halv|1\/2|½/.test(word)) count = 0.5;
+      else count = ({ en:1, ett:1, "två":2, tre:3, fyra:4 })[word] || parseNum(word);
+      countUnit = (prefix[2] || "").toLowerCase();
+      name = name.slice(prefix[0].length);
     }
     name = name.replace(/^hemlagad\s+/iu, "");
     const recipe = resolveName(name);
@@ -4407,7 +4405,8 @@
     const remaining = weights.reduce((sum, weight) => sum + weight, 0) / 100;
     let estimatedGrams = recipePortions[recipe.id];
     if (count !== null) {
-      const piece = countUnit.startsWith("portion") ? null : recipePieceWeights[recipe.id];
+      const serving = /^(?:portion|tallrik|skål)/u.test(countUnit);
+      const piece = serving ? null : recipePieceWeights[recipe.id];
       estimatedGrams = count * (piece || estimatedGrams);
     }
     const amount = grams ?? recipeWeight(estimatedGrams * remaining);
