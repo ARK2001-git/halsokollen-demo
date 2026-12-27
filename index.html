@@ -4278,8 +4278,8 @@
       })) continue;
       for (const name of [recipe.name, ...(recipe.aliases || [])]) recipeByName.set(foodSearchKey(name), recipe);
     }
-    for (const [plural, name] of [["chili kon carne", "chili con carne"], ["chili con karne", "chili con carne"], ["pizzor", "pizza"], ["kycklingtacosen", "kycklingtacos"], ["kebabpizzor", "kebabpizza"], ["kebabrullar", "kebabrulle"]]) {
-      if (recipeByName.has(name)) recipeByName.set(plural, recipeByName.get(name));
+    for (const [alias, name] of [["tackos", "tacos"], ["tacko", "tacos"], ["tacos med kottfars", "tacos"], ["tackos med kottfars", "tacos"], ["tacos med notfars", "tacos"], ["tackos med notfars", "tacos"], ["chili kon carne", "chili con carne"], ["chili con karne", "chili con carne"], ["pizzor", "pizza"], ["kycklingtacosen", "kycklingtacos"], ["kebabpizzor", "kebabpizza"], ["kebabrullar", "kebabrulle"]]) {
+      if (recipeByName.has(name)) recipeByName.set(alias, recipeByName.get(name));
     }
   }
 
@@ -4314,6 +4314,35 @@
     return matches.length === 1 ? matches[0] : null;
   }
 
+  function recipeEditDistance(a, b) {
+    let previous = Array.from({ length: b.length + 1 }, (_, index) => index);
+    for (let i = 0; i < a.length; i++) {
+      const current = [i + 1];
+      for (let j = 0; j < b.length; j++) {
+        current.push(Math.min(current[j] + 1, previous[j + 1] + 1, previous[j] + Number(a[i] !== b[j])));
+      }
+      previous = current;
+    }
+    return previous[b.length];
+  }
+
+  function recipeAfterAiCorrection(name, description) {
+    const corrected = recipeByName.get(foodSearchKey(name));
+    if (!corrected) return null;
+    return matchRecipeItem(description, function (entered) {
+      const known = recipeNameMatches(entered);
+      if (known.length === 1 && known[0] === corrected) return corrected;
+      // Use the AI's corrected name for a close spelling only. A stated variant or brand must not disappear.
+      const key = compactRecipeName(entered);
+      if (known.length || key.length < 8 || catalogMatch(entered) ||
+          /\b(?:med|utan|extra|fran|vegetarisk|vegansk)\b/.test(foodSearchKey(entered))) return null;
+      const candidates = new Set(recipeSpellings.filter(([alias]) =>
+        Math.abs(alias.length - key.length) <= 2 && recipeEditDistance(alias, key) <= 2
+      ).map(([, recipe]) => recipe));
+      return candidates.size === 1 && candidates.has(corrected) ? corrected : null;
+    });
+  }
+
   function recipeWeight(value) { return Math.round(value * 100) / 100; }
 
   function applyRecipeWeights(item, weights) {
@@ -4331,6 +4360,7 @@
 
   function matchRecipeItem(input, resolveName = uniqueRecipeName) {
     const text = input.trim().replace(/^\s*(?:jag (?:åt|äter|har ätit)|åt)\s+/iu, "").replace(/[.!?]+$/, "").trim()
+      .replace(/\s+till\s+(?:frukost|lunch|middag|mellanmål)$/iu, "").trim()
       .replace(/^(\d+(?:[.,]\d+)?\s*(?:kg|kilo|gram|g|st))(?=\p{L})/iu, "$1 ")
       .replace(/^(\d+(?:[.,]\d+)?)(?=\p{L})/u, "$1 ");
     const [main, ...exclusions] = text.split(/\s+utan\s+/iu);
@@ -5803,6 +5833,10 @@
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
       const corrected = correctCountedAmount(item, description, list.length);
+      if (list.length === 1 && canUseCatalogNutrition(corrected)) {
+        const recipe = recipeAfterAiCorrection(item.name, description);
+        if (recipe) return recipe;
+      }
       const input = grainInput(i.name || "", description, list.length);
       const grain = applyGrainChoices(corrected, input, i.grainBasis?.options);
       if (grain || !canUseCatalogNutrition(corrected)) return grain || corrected;
