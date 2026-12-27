@@ -366,6 +366,12 @@
     .recipe-details summary { cursor: pointer; padding: 5px 0; font-weight: 600; }
     .recipe-component { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 4px 0; }
     .recipe-component .amount-row { flex-shrink: 0; }
+    .recipe-component .trash { min-width: 32px; min-height: 36px; }
+    .recipe-add { width: 100%; margin-top: 6px; }
+    .recipe-ingredient-amount { margin: 8px 0; }
+    @media (pointer: coarse) {
+      .recipe-component .trash, .recipe-add { min-height: 44px; }
+    }
     .food-source-label { color: #62b58e; font-size: 12px; font-weight: 650; }
     .food-source-actions { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 5px; }
     .food-source-option {
@@ -4425,21 +4431,51 @@
     return { ...parsed, items: plan.recipes.concat(parsed.items) };
   }
 
+  function recipeIngredientWeights(item) {
+    return item.recipeIngredients.map(component => component.gramsPer100g * item.amount / 100);
+  }
+
+  function updateRecipeIngredients(item, ingredients, weights) {
+    if (ingredients.length !== weights.length ||
+        weights.some(weight => !Number.isFinite(weight) || weight < 0)) return false;
+    const total = recipeWeight(weights.reduce((sum, weight) => sum + weight, 0));
+    if (total > 10000) return false;
+
+    const revised = { ...item, recipeIngredients: ingredients.map(component => ({ ...component })) };
+    if (total > 0) {
+      if (!applyRecipeWeights(revised, weights)) return false;
+    } else if (!ingredients.length) {
+      revised.per100 = { kcal: 0, protein: 0, carbs: 0, fat: 0 };
+    }
+    revised.amount = total;
+    revised.quantitySource = "user";
+    revised.quantityExplanation = "Mängderna har justerats i granskningen.";
+    Object.assign(item, revised);
+    return true;
+  }
+
   function renderRecipeIngredients(item) {
     if (!item.recipeIngredients) return "";
+    const weights = recipeIngredientWeights(item);
     const rows = item.recipeIngredients.map(function (component, index) {
-      const grams = recipeWeight(item.amount * component.gramsPer100g / 100);
-      return '<label class="recipe-component"><span>' + escapeHtml(component.name) + '</span>' +
+      const grams = recipeWeight(weights[index]);
+      return '<div class="recipe-component"><span>' + escapeHtml(component.name) + '</span>' +
         '<span class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-recipe-component="' + index +
-        '" value="' + String(grams).replace(".", ",") + '" aria-label="Mängd ' + escapeHtml(component.name) + ' i gram"><span>g</span></span></label>';
+        '" value="' + String(grams).replace(".", ",") + '" aria-label="Mängd ' + escapeHtml(component.name) + ' i gram"><span>g</span>' +
+        '<button type="button" class="trash" data-remove-recipe-component="' + index + '" aria-label="Ta bort ingrediens ' +
+        escapeHtml(component.name) + '">×</button></span></div>';
     }).join("");
-    return '<details class="recipe-details"><summary>Ingredienser</summary>' +
-      (item.sourceDetail ? '<p class="qty muted">Standardvariant · ' + escapeHtml(item.sourceDetail) + '</p>' : '') + rows + '</details>';
+    return '<details class="recipe-details"' + (item.recipeDetailsOpen ? ' open' : '') + '><summary>Ingredienser</summary>' +
+      (item.sourceDetail ? '<p class="qty muted">Standardvariant · ' + escapeHtml(item.sourceDetail) + '</p>' : '') +
+      (rows || '<p class="qty muted">Lägg till en ingrediens för att räkna på rätten.</p>') +
+      '<button type="button" class="secondary recipe-add" data-add-recipe-ingredient="' + escapeHtml(item.id) +
+      '">Lägg till ingrediens</button></details>';
   }
 
   function refreshRecipeAmounts(row, item) {
+    const weights = recipeIngredientWeights(item);
     row.querySelectorAll("[data-recipe-component]").forEach(function (field, index) {
-      field.value = String(recipeWeight(item.amount * item.recipeIngredients[index].gramsPer100g / 100)).replace(".", ",");
+      field.value = String(recipeWeight(weights[index])).replace(".", ",");
     });
   }
 
@@ -4475,8 +4511,18 @@
   }
 
   function renderFoodSearch() {
-    const query = state.foodSearch.query;
-    return '<div class="navline"><button type="button" id="closeFoodSearch">Tillbaka</button><strong>Livsmedelsverket</strong><span></span></div>' +
+    const selection = state.foodSearch;
+    const selected = selection.ingredient && foodsById.get(selection.foodId);
+    const title = selection.ingredient ? "Lägg till ingrediens" : "Livsmedelsverket";
+    const nav = '<div class="navline"><button type="button" id="closeFoodSearch">Tillbaka</button><strong>' + title + '</strong><span></span></div>';
+    if (selected) {
+      return nav + '<form id="recipeIngredientForm" class="panel"><h2>' + escapeHtml(selected.name) + '</h2>' +
+        '<label for="recipeIngredientGrams">Mängd i gram</label>' +
+        '<input type="text" inputmode="decimal" id="recipeIngredientGrams" class="recipe-ingredient-amount" required>' +
+        '<button type="submit" class="primary" id="applyRecipeIngredient" disabled>Lägg till ingrediens</button></form>';
+    }
+    const query = selection.query;
+    return nav +
       '<label for="foodSearchInput">Sök livsmedel</label>' +
       '<input type="search" id="foodSearchInput" value="' + escapeHtml(query) + '" placeholder="Till exempel banan">' +
       '<div id="foodSearchResults" aria-live="polite">' + foodSearchResults(query) + '</div>' +
@@ -4484,8 +4530,8 @@
       ' · ' + escapeHtml(foodCatalog.version) + ' · <a href="https://creativecommons.org/licenses/by/4.0/deed.sv">CC BY 4.0</a>. Urval av näringsvärden.</p>';
   }
 
-  function openFoodSearch(item) {
-    state.foodSearch = { itemId: item?.id, query: item?.name || "" };
+  function openFoodSearch(item, ingredient = false) {
+    state.foodSearch = { itemId: item.id, query: ingredient ? "" : item.name, ingredient };
     render();
     document.getElementById("foodSearchInput")?.focus();
   }
@@ -4495,6 +4541,12 @@
     if (!selection || !food) return;
     const existing = state.review?.items.find(function (item) { return item.id === selection.itemId; });
     if (!existing || existing.unit !== "g") return;
+    if (selection.ingredient && existing.recipeIngredients) {
+      selection.foodId = food.id;
+      render();
+      document.getElementById("recipeIngredientGrams")?.focus();
+      return;
+    }
     existing.name = food.name;
     delete existing.recipeId;
     delete existing.recipeIngredients;
@@ -4502,6 +4554,21 @@
     state.foodSearch = null;
     state.updatedId = existing.id;
     render();
+  }
+
+  function readRecipeIngredientSelection() {
+    const selection = state.foodSearch;
+    const item = state.review?.items.find(row => row.id === selection?.itemId);
+    const food = foodsById.get(selection?.foodId);
+    const input = document.getElementById("recipeIngredientGrams");
+    const grams = recipeWeight(parseNum(input?.value) || 0);
+    if (!selection?.ingredient || !item?.recipeIngredients || !food || !(grams > 0) || item.amount + grams > 10000) return null;
+    return { item, food, grams };
+  }
+
+  function focusRecipeAdd(itemId) {
+    const row = Array.from(document.querySelectorAll(".foodcard")).find(card => card.dataset.item === itemId);
+    row?.querySelector("[data-add-recipe-ingredient]")?.focus();
   }
 
   function renderRegister() {
@@ -4951,7 +5018,7 @@
         '<div class="row"><h3>' + escapeHtml(foodCardName(it)) + '</h3>' +
           '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
         '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
-          '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(it.amount > 0 ? String(it.amount).replace(".", ",") : "") + '" aria-label="Mängd för ' + escapeHtml(foodCardName(it)) + '"><span>' + escapeHtml(it.unit) + '</span></div></div>' +
+          '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(it.amount > 0 ? String(it.amount).replace(".", ",") : "") + '" aria-label="Mängd för ' + escapeHtml(foodCardName(it)) + '"' + (it.recipeIngredients?.length === 0 ? ' disabled' : '') + '><span>' + escapeHtml(it.unit) + '</span></div></div>' +
         renderGrainBasis(it) +
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions">' +
@@ -5285,7 +5352,36 @@
       const el = document.getElementById(id);
       if (el) el.addEventListener("click", fn);
     };
-    click("closeFoodSearch", function () { state.foodSearch = null; render(); });
+    click("closeFoodSearch", function () {
+      const selection = state.foodSearch;
+      if (selection.ingredient && selection.foodId) {
+        delete selection.foodId;
+        render();
+        document.getElementById("foodSearchInput")?.focus();
+        return;
+      }
+      state.foodSearch = null;
+      render();
+      if (selection.ingredient) focusRecipeAdd(selection.itemId);
+    });
+    const recipeIngredientForm = document.getElementById("recipeIngredientForm");
+    if (recipeIngredientForm) {
+      recipeIngredientForm.addEventListener("input", function () {
+        document.getElementById("applyRecipeIngredient").disabled = !readRecipeIngredientSelection();
+      });
+      recipeIngredientForm.addEventListener("submit", function (event) {
+        event.preventDefault();
+        const selection = readRecipeIngredientSelection();
+        if (!selection) return;
+        const { item, food, grams } = selection;
+        const ingredients = [...item.recipeIngredients, { name: foodCardName({ name: food.name }), foodId: food.id }];
+        const weights = [...recipeIngredientWeights(item), grams];
+        if (!updateRecipeIngredients(item, ingredients, weights)) return;
+        state.foodSearch = null;
+        render();
+        focusRecipeAdd(item.id);
+      });
+    }
     const foodQuery = document.getElementById("foodSearchInput");
     const foodResults = document.getElementById("foodSearchResults");
     if (foodQuery && foodResults) {
@@ -5501,6 +5597,29 @@
       if (confirm) confirm.disabled = !canConfirmReview(state.review);
     }
 
+    main.querySelectorAll(".recipe-details").forEach(function (details) {
+      const item = state.review?.items.find(it => it.id === details.closest(".foodcard").dataset.item);
+      if (!item) return;
+      details.addEventListener("toggle", function () {
+        if (details.isConnected) item.recipeDetailsOpen = details.open;
+      });
+      details.querySelector("[data-add-recipe-ingredient]").addEventListener("click", function () {
+        item.recipeDetailsOpen = true;
+        openFoodSearch(item, true);
+      });
+      details.querySelectorAll("[data-remove-recipe-component]").forEach(function (button) {
+        button.addEventListener("click", function () {
+          const index = Number(button.dataset.removeRecipeComponent);
+          const ingredients = item.recipeIngredients.filter((component, position) => position !== index);
+          const weights = recipeIngredientWeights(item).filter((weight, position) => position !== index);
+          if (!updateRecipeIngredients(item, ingredients, weights)) return;
+          item.recipeDetailsOpen = true;
+          render();
+          focusRecipeAdd(item.id);
+        });
+      });
+    });
+
     main.querySelectorAll("[data-recipe-component]").forEach(function (input) {
       input.addEventListener("change", function () {
         const row = input.closest(".foodcard");
@@ -5509,11 +5628,9 @@
         if (!item?.recipeIngredients) return;
         if (grams === null || grams < 0 || !input.value.trim()) { refreshRecipeAmounts(row, item); return; }
         const index = Number(input.dataset.recipeComponent);
-        const weights = item.recipeIngredients.map((component, i) => i === index ? grams : component.gramsPer100g * item.amount / 100);
-        if (applyRecipeWeights(item, weights)) {
-          item.amount = recipeWeight(weights.reduce((a, b) => a + b, 0));
-          item.quantitySource = "user";
-          item.quantityExplanation = "Mängderna har justerats i granskningen.";
+        const weights = recipeIngredientWeights(item);
+        weights[index] = recipeWeight(grams);
+        if (updateRecipeIngredients(item, item.recipeIngredients, weights)) {
           row.querySelector(".food-amount input").value = String(item.amount).replace(".", ",");
           refreshReviewTotals(row, item);
         }
@@ -5947,6 +6064,7 @@
       fat: Math.round(tot.fat * 10) / 10,
       items: items.map(function (item) {
         const saved = { ...item, per100: { ...item.per100 } };
+        delete saved.recipeDetailsOpen;
         if (item.recipeIngredients) saved.recipeIngredients = item.recipeIngredients.map(component => ({ ...component }));
         return saved;
       }),
