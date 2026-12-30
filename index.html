@@ -4634,8 +4634,13 @@
     row?.querySelector("[data-add-recipe-ingredient]")?.focus();
   }
 
+  function needsNewMealAnalysis(text) {
+    return !!(text && state.review && state.review.sourceText !== text);
+  }
+
   function renderRegister() {
     const draft = state.mealDraft;
+    const reanalyze = needsNewMealAnalysis(analysisText());
     const today = isToday(parseISODay(draft.date));
     const mealBtns = KINDS.map(function (k) {
       return '<button type="button" class="meal-btn' + (draft.kind === k ? " selected" : "") + '" data-kind="' + k + '">' +
@@ -4657,8 +4662,8 @@
       "</section>" +
       (state.aiError ? '<p class="error">' + escapeHtml(state.aiError) + "</p>" : "") +
       '<button type="button" class="primary" id="analyzeBtn"' + (draft.text.trim() && !state.aiBusy ? "" : " disabled") + ">" +
-        TEXTER.fortsatt + " " + icon("chevronRight") + "</button>" +
-      '<p class="note">' + TEXTER.inget + "</p>" +
+        '<span id="analyzeLabel">' + (reanalyze ? "Analysera igen" : TEXTER.fortsatt) + "</span> " + icon("chevronRight") + "</button>" +
+      '<p class="note" id="analyzeNote">' + (reanalyze ? "En ny analys ersätter ändringarna i granskningen." : TEXTER.inget) + "</p>" +
       (state.aiBusy ? '<div class="busy-overlay" role="status"><div class="busy-card"><div class="spinner"></div><h2>' + TEXTER.raknar + '</h2><p class="muted">' + TEXTER.uppskattar + "</p></div></div>" : "") +
       '<div class="spacer"></div>'
     );
@@ -5586,7 +5591,12 @@
         state.mealDraft.text = mealText.value;
         state.aiError = null;
         const btn = document.getElementById("analyzeBtn");
-        if (btn && !state.aiBusy) btn.disabled = !mealText.value.trim();
+        const text = analysisText();
+        if (btn && !state.aiBusy) btn.disabled = !text;
+        const reanalyze = needsNewMealAnalysis(text);
+        document.getElementById("analyzeLabel").textContent = reanalyze ? "Analysera igen" : TEXTER.fortsatt;
+        document.getElementById("analyzeNote").textContent = reanalyze
+          ? "En ny analys ersätter ändringarna i granskningen." : TEXTER.inget;
       });
     }
 
@@ -5949,7 +5959,7 @@
       }
       if (realAi && plan.remaining) {
         const { status, body } = await callAi(plan.remaining);
-        if (state.review !== review || state.view !== "review") return;
+        if (state.review !== review) return;
         if (status !== 200 || !Array.isArray(body.items) || !body.items.length) {
           review.addError = body.question?.trim() || body.error || "AI kunde inte tolka tillägget. Försök igen.";
           if ([401, 403, 423].includes(status)) dropPin();
@@ -5982,15 +5992,26 @@
     }
   }
 
+  function openMealReview(text, items, options) {
+    state.review = {
+      sourceText: text,
+      description: text,
+      date: state.mealDraft.date,
+      kind: state.mealDraft.kind,
+      items,
+      ...options
+    };
+    go("review");
+    enrichOff(state.review, items);
+  }
+
   function fallbackToExample(text, why) {
     dropPin();
     const result = parsePlannedMeal(planRecipeMeal(text));
     state.aiBusy = false;
     if (result.error) { state.aiError = result.error; render(); return; }
-    state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: result.items, warning: null, notice: why };
     toast("Exempelsvar används");
-    go("review");
-    enrichOff(state.review, state.review.items);
+    openMealReview(text, result.items, { notice: why });
   }
   function analyzeWithAi(text, plan) {
     state.aiBusy = true;
@@ -6003,9 +6024,7 @@
       }
       if (r.status === 200 && Array.isArray(b.items) && b.items.length) {
         state.aiBusy = false;
-        state.review = { description: text, date: state.mealDraft.date, kind: state.mealDraft.kind, items: plan.recipes.concat(mapServerItems(b.items, plan.remaining)), warning: null, notice: null };
-        go("review");
-        enrichOff(state.review, state.review.items);
+        openMealReview(text, plan.recipes.concat(mapServerItems(b.items, plan.remaining)));
         return;
       }
       if (r.status === 429 && b.capReached) { fallbackToExample(text, "Dagens gräns för AI i demon är nådd. Exempelsvar används tills i morgon."); return; }
@@ -6024,6 +6043,13 @@
   function analyzeDraft() {
     const text = analysisText();
     if (!text || state.aiBusy) return;
+    if (state.review?.sourceText === text) {
+      state.review.date = state.mealDraft.date;
+      state.review.kind = state.mealDraft.kind;
+      state.aiError = null;
+      go("review");
+      return;
+    }
     const plan = planRecipeMeal(text);
     if (state.aiMode === "real" && state.pin && plan.remaining) { analyzeWithAi(text, plan); return; }
     state.aiBusy = true;
@@ -6037,18 +6063,11 @@
         render();
         return;
       }
-      state.review = {
-        description: text,
-        date: state.mealDraft.date,
-        kind: state.mealDraft.kind,
-        items: result.items,
-        recipeChoice: plan.choices ? { options: plan.choices } : null,
-        warning: result.warning || null,
-        notice: null
-      };
       if (result.warning) state.aiError = result.warning;
-      go("review");
-      enrichOff(state.review, state.review.items);
+      openMealReview(text, result.items, {
+        recipeChoice: plan.choices ? { options: plan.choices } : null,
+        warning: result.warning || null
+      });
     }, 900);
   }
 
@@ -6280,6 +6299,7 @@
         state.mealDraft.text = text;
         state.mealDraft.kind = "Middag";
         state.review = {
+          sourceText: text,
           description: text,
           date: isoDay(new Date()),
           kind: "Middag",
