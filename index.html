@@ -3607,6 +3607,8 @@
   }
 
   function interpretPart(part) {
+    const standard = standardFoodItem(part);
+    if (standard) return standard;
     const catalogFood = catalogMatch(catalogPhrase(part));
     const estimated = findFood(part);
     const serving = servingAmount(foodDescription(part));
@@ -4131,6 +4133,23 @@
       .replace(/\b(kycklingfileer|kycklingfileerna)\b/g, "kycklingfile");
   }
 
+  const standardFoods = [
+    { id: 274, label: "Potatismos", unit: "g", portion: 150, names: ["potatismos", "hemlagat potatismos"] },
+    { id: 278, label: "Potatismos", unit: "g", portion: 150, names: ["potatismos med lättmjölk"] },
+    { id: 7221, label: "Pulvermos", unit: "g", portion: 150, names: ["pulvermos", "tillagat pulvermos"] },
+    { id: 3791, label: "Bröd", unit: "g", portion: 35, names: ["bröd", "brödskiva", "brödskivor", "skiva bröd", "skivor bröd", "rostbröd", "formfranska", "vitt bröd"] },
+    { id: 226, label: "Glutenfritt bröd", unit: "g", portion: 35, names: ["glutenfritt bröd", "glutenfri brödskiva", "glutenfria brödskivor", "glutenfritt vitt bröd", "glutenfritt rostbröd"] },
+    { id: 150, label: "Mellanmjölk", unit: "ml", portion: 200, names: ["mjölk", "mellanmjölk", "mjölk 1,5 %"] },
+    { id: 123, label: "Standardmjölk", unit: "ml", portion: 200, names: ["standardmjölk", "helmjölk", "mjölk 3 %"] },
+    { id: 151, label: "Lättmjölk", unit: "ml", portion: 200, names: ["lättmjölk", "mjölk 0,5 %"] },
+    { id: 5727, label: "Minimjölk", unit: "ml", portion: 200, names: ["minimjölk"] },
+    { id: 127, label: "Lantmjölk", unit: "ml", portion: 200, names: ["lantmjölk", "mjölk 4,2 %"] }
+  ];
+  const standardFoodsById = new Map(standardFoods.map(food => [food.id, food]));
+  const standardFoodNames = new Map(standardFoods.flatMap(food => food.names.map(name => [catalogLookupKey(name), food.id])));
+  // The catalogue is per 100 g. Convert milk values to per 100 ml without changing the amount entered.
+  const milkGramsPerMl = 1.03;
+
   const preparationPattern = /\b(ra|kokt|stekt|grillad|bakad|torrt)\b/;
   const exactCatalog = new Map();
   const compactCatalog = new Map();
@@ -4166,6 +4185,8 @@
       catalogLookupKey(preparation || "").match(preparationPattern)?.[0];
     const base = key.replace(preparationPattern, "").replace(/\s+/g, " ").trim();
     const candidate = prep ? base + " " + prep : base;
+    const standardId = standardFoodNames.get(candidate);
+    if (standardId) return foodsById.get(standardId);
     const alias = Object.hasOwn(foodCatalog.aliases, candidate) ? foodsById.get(foodCatalog.aliases[candidate]) : null;
     if (alias) return alias;
     const exactKey = sortedFoodKey(candidate);
@@ -4179,10 +4200,40 @@
     return null;
   }
 
+  const householdPrefix = /^\s*(\d+(?:[.,]\d+)?|en|ett|två|tre|fyra)\s+(?:(?:små|liten|stora|stor|tunna|tjocka)\s+)?(slev(?:ar)?|skiv(?:a|or)|glas)(?!\p{L})(?:\s+(?:av|med)(?=\s+\S))?\s*/iu;
+
   function catalogPhrase(text) {
-    return foodDescription(text).replace(servingPrefix, "")
+    return foodDescription(text).replace(servingPrefix, "").replace(householdPrefix, "")
       .replace(/\b\d+(?:[.,]\d+)?\s*(?:gram|milliliter|centiliter|deciliter|dl|cl|ml|g|stycken|styck|st|skivor|skiva|glas|bitar|bit|matskedar|teskedar|skedar|sked|msk|tsk)\b/giu, "")
       .replace(/^\s*\d+(?:[.,]\d+)?\s+/u, "").trim();
+  }
+
+  function standardFoodItem(part) {
+    const phrase = catalogPhrase(part);
+    const food = catalogMatch(phrase);
+    const standard = standardFoodsById.get(food?.id);
+    if (!standard) return null;
+
+    const description = foodDescription(part);
+    const explicit = explicitAmounts(description);
+    // Let the general parser handle more than one explicit measurement, such as a total plus a per-slice amount.
+    if (explicit.length > 1 || /\b(?:per|vardera)\b|[×à]/iu.test(description)) return null;
+    const measured = explicit[0]?.split(" ");
+    const prefix = description.match(householdPrefix) || description.match(/^(\d+(?:[.,]\d+)?|en|ett|två|tre|fyra)\s+\p{L}/iu);
+    const count = servingAmount(description)?.count ??
+      (prefix ? ({ en: 1, ett: 1, två: 2, tre: 3, fyra: 4 })[prefix[1].toLowerCase()] ?? parseNum(prefix[1]) : 1);
+    const unit = measured ? (measured[1] === "g" ? "g" : "ml") : standard.unit;
+    const amount = measured ? toMl(parseNum(measured[0]), measured[1]) : count * standard.portion;
+    if (!(amount > 0) || amount > 10000 || !catalogFitsUnit(food, unit)) return null;
+
+    const item = {
+      id: uid(), name: catalogLookupKey(phrase) === "mjolk" ? "Mjölk" : standard.label,
+      amount, unit,
+      quantitySource: measured ? "user" : "estimate",
+      quantityExplanation: measured ? "Angiven mängd: " + dec(amount) + " " + unit + "." : "Uppskattad mängd: " + dec(amount) + " " + unit + "."
+    };
+    applyCatalogNutrition(item, food);
+    return item;
   }
 
   // Common grain forms use per-100 g SLV values. Rice volume weights are approximate.
@@ -4258,13 +4309,17 @@
       .replace(new RegExp("(?:,\\s*|\\s+)(?:färsk\\s+)?" + method + "(?=\\s|$|,).*", "iu"), "").trim() || item.name;
   }
 
+  function catalogFitsUnit(food, unit) {
+    return unit === "g" || (unit === "ml" && standardFoodsById.get(food.id)?.unit === "ml");
+  }
+
   function canUseCatalogNutrition(item) {
-    return item.unit === "g" && !item.grainBasis &&
-      [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource);
+    return !item.grainBasis && [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource);
   }
 
   function applyCatalogNutrition(item, food) {
-    item.per100 = { kcal: food.kcal, protein: food.protein, carbs: food.carbs, fat: food.fat };
+    const factor = item.unit === "ml" ? milkGramsPerMl : 1;
+    item.per100 = { kcal: food.kcal * factor, protein: food.protein * factor, carbs: food.carbs * factor, fat: food.fat * factor };
     item.nutritionSource = "Livsmedelsverket";
     item.sourceDetail = food.name;
     item.catalogFoodId = food.id;
@@ -4277,7 +4332,7 @@
   }
 
   function applyTextCatalog(item, food) {
-    if (food && canUseCatalogNutrition(item)) applyCatalogNutrition(item, food);
+    if (food && canUseCatalogNutrition(item) && catalogFitsUnit(food, item.unit)) applyCatalogNutrition(item, food);
     return item;
   }
 
@@ -4487,6 +4542,29 @@
     return { recipes, remaining: recipes.length ? others.join(" och ") : text };
   }
 
+  function planMeal(text) {
+    const plan = planRecipeMeal(text);
+    if (plan.choices || !plan.remaining) return plan;
+    const whole = standardFoodItem(plan.remaining);
+    if (whole) return { recipes: plan.recipes.concat(whole), remaining: "" };
+    const pieces = plan.remaining.split(/\s*(?:[;\n]|,(?!\d)|\s+och\s+)\s*/iu).filter(Boolean);
+    const fixed = [];
+    const others = [];
+    for (const piece of pieces) {
+      const item = standardFoodItem(piece);
+      if (item) { fixed.push(item); continue; }
+      const withSide = piece.match(/^(.+?)\s+med\s+(.+)$/iu);
+      const base = withSide && standardFoodItem(withSide[1]);
+      if (base) {
+        fixed.push(base);
+        others.push(withSide[2]);
+      } else {
+        others.push(piece);
+      }
+    }
+    return fixed.length ? { recipes: plan.recipes.concat(fixed), remaining: others.join(" och ") } : plan;
+  }
+
   function parsePlannedMeal(plan) {
     if (!plan.remaining) return { items: plan.recipes, warning: null };
     const parsed = parseMealText(plan.remaining);
@@ -4542,6 +4620,15 @@
     });
   }
 
+  function renderMilkChoices(item) {
+    if (standardFoodsById.get(item.catalogFoodId)?.unit !== "ml") return "";
+    return '<details class="food-source"><summary><span class="food-source-label">Välj mjölksort ›</span></summary>' +
+      standardFoods.filter(food => food.unit === "ml").map(function (choice) {
+        const label = choice.label + " · " + dec(foodsById.get(choice.id).fat) + " % fett";
+        return renderSourceOption(label, item.id + ":" + choice.id, "data-milk-choice", choice.id === item.catalogFoodId);
+      }).join("") + '</details>';
+  }
+
   function findCatalogFoods(query) {
     const key = foodSearchKey(query);
     if (!key) return [];
@@ -4564,7 +4651,10 @@
 
   function foodSearchResults(query) {
     if (!foodSearchKey(query)) return '<p class="muted">Skriv namnet på ett livsmedel.</p>';
-    const foods = findCatalogFoods(query);
+    const unit = state.foodSearch?.unit || "g";
+    const foods = unit === "ml" ? standardFoods.filter(food => food.unit === "ml")
+      .map(food => foodsById.get(food.id)).filter(food => foodSearchKey(food.name).includes(foodSearchKey(query))) :
+      findCatalogFoods(query);
     if (!foods.length) return '<p class="muted">Inga livsmedel hittades.</p>';
     return foods.map(function (food) {
       return '<button type="button" class="secondary" data-food-id="' + food.id +
@@ -4594,7 +4684,7 @@
   }
 
   function openFoodSearch(item, ingredient = false) {
-    state.foodSearch = { itemId: item.id, query: ingredient ? "" : item.name, ingredient };
+    state.foodSearch = { itemId: item.id, query: ingredient ? "" : item.unit === "ml" ? "mjölk" : item.name, ingredient, unit: ingredient ? "g" : item.unit };
     render();
     document.getElementById("foodSearchInput")?.focus();
   }
@@ -4603,14 +4693,14 @@
     const selection = state.foodSearch;
     if (!selection || !food) return;
     const existing = state.review?.items.find(function (item) { return item.id === selection.itemId; });
-    if (!existing || existing.unit !== "g") return;
+    if (!existing || (!selection.ingredient && !catalogFitsUnit(food, existing.unit))) return;
     if (selection.ingredient && existing.recipeIngredients) {
       selection.foodId = food.id;
       render();
       document.getElementById("recipeIngredientGrams")?.focus();
       return;
     }
-    existing.name = food.name;
+    existing.name = standardFoodsById.get(food.id)?.label || food.name;
     delete existing.recipeId;
     delete existing.recipeIngredients;
     applyCatalogNutrition(existing, food);
@@ -4793,11 +4883,14 @@
     });
   }
 
+  const offBarcodePattern = /^(?:\d{8}|\d{12,14})$/;
+
   function findOffProducts(catalog, input) {
     const query = foodSearchKey(input);
     if (query.length < 3) return [];
     const words = query.split(" ");
     const hits = catalog.index.filter(function (row) {
+      if (!completeOff(row.food) || !offBarcodePattern.test(row.food.barcode)) return false;
       const match = (" " + row.name + " " + row.brand + " ");
       return row.name && words.every(function (word) { return match.includes(" " + word + " "); });
     });
@@ -4806,16 +4899,16 @@
       if (row.name.startsWith(query + " ")) return 1;
       return 2;
     }
-    return hits.sort(function (a, b) {
-      return Number(completeOff(b.food)) - Number(completeOff(a.food)) || rank(a) - rank(b) ||
-        (b.food.sourceModifiedAt || 0) - (a.food.sourceModifiedAt || 0);
-    }).slice(0, 10).map(function (row) { return row.food; });
+    hits.sort(function (a, b) {
+      return rank(a) - rank(b) || (b.food.sourceModifiedAt || 0) - (a.food.sourceModifiedAt || 0);
+    });
+    return [...new Map(hits.map(row => [row.food.barcode, row.food])).values()].slice(0, 10);
   }
 
   function offBasis(food) {
     const known = food.basis === "100g" ? "g" : food.basis === "100ml" ? "ml" : null;
     if (known) return Promise.resolve({ basis: known, packageAmount: null });
-    if (!/^(?:\d{8}|\d{12,14})$/.test(food.barcode)) return Promise.resolve({ basis: null });
+    if (!offBarcodePattern.test(food.barcode)) return Promise.resolve({ basis: null });
     if (!offBasisRequests.has(food.barcode)) {
       offBasisRequests.set(food.barcode, catalogJSON("/basis/" + food.barcode).catch(function (error) {
         offBasisRequests.delete(food.barcode);
@@ -4880,13 +4973,24 @@
     if (state.review === review && state.view === "review" && !state.scanItemId && !state.foodSearch) render();
   }
 
+  function offProductLabel(food) {
+    return [food.name, food.brand].filter(Boolean).join(" · ");
+  }
+
   function renderOffOptions(item) {
     if (!item.offOptions?.length) return "";
+    const repeatedNames = new Map();
+    for (const food of item.offOptions) {
+      const key = offProductLabel(food);
+      repeatedNames.set(key, (repeatedNames.get(key) || 0) + 1);
+    }
     return '<details class="food-source"><summary><span class="food-source-label">Välj produkt ›</span></summary>' +
       item.offOptions.map(function (food) {
+        const label = offProductLabel(food);
+        const detail = repeatedNames.get(label) > 1 ? label + " · " + food.barcode : label;
         return '<button type="button" class="secondary" style="width:100%;margin-top:5px;text-align:left" data-off-product="' +
-          escapeHtml(food.barcode) + '" data-off-item="' + escapeHtml(item.id) + '">' + escapeHtml(food.name) + '</button>';
-      }).join("") + '</details>';
+          escapeHtml(food.barcode) + '" data-off-item="' + escapeHtml(item.id) + '">' + escapeHtml(detail) + '</button>';
+      }).join("") + '<p class="error" data-off-error role="status" hidden></p></details>';
   }
 
   function stopBarcodeCamera() {
@@ -5090,10 +5194,11 @@
         renderGrainBasis(it) +
         '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
           '<div class="food-source-actions">' +
-          (it.unit === "g" ? renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") : '') +
+          (it.unit === "g" || standardFoodsById.get(it.catalogFoodId)?.unit === "ml"
+            ? renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") : '') +
           renderSourceOption(TEXTER.skanna, it.id, "data-scan", kalla === TEXTER.streckkod || it.scannedSource === true) +
           '</div></details>' +
-        renderOffOptions(it) +
+        renderMilkChoices(it) + renderOffOptions(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + renderRecipeIngredients(it) + '<div class="food-nutrition">' + (pending || !(it.amount > 0) ? '<span aria-label="Näringsvärden väntar på val eller mängd">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
@@ -5558,6 +5663,18 @@
     document.getElementById("offBarcode")?.addEventListener("keydown", function (event) {
       if (event.key === "Enter") scanOffBarcode();
     });
+    main.querySelectorAll("[data-milk-choice]").forEach(function (button) {
+      button.addEventListener("click", function () {
+        const [itemId, foodId] = button.dataset.milkChoice.split(":");
+        const item = state.review?.items.find(row => row.id === itemId);
+        const food = foodsById.get(Number(foodId));
+        if (!item || !food || !catalogFitsUnit(food, item.unit)) return;
+        item.name = standardFoodsById.get(food.id).label;
+        applyCatalogNutrition(item, food);
+        state.updatedId = item.id;
+        render();
+      });
+    });
     main.querySelectorAll("[data-off-product]").forEach(function (button) {
       button.addEventListener("click", async function () {
         const review = state.review;
@@ -5565,16 +5682,19 @@
         const food = item?.offOptions?.find(function (product) { return product.barcode === button.dataset.offProduct; });
         if (!food) return;
         const choices = button.closest("details");
+        const message = choices.querySelector("[data-off-error]");
+        message.hidden = true;
         choices.querySelectorAll("button").forEach(function (option) { option.disabled = true; });
         try {
           const info = await offBasis(food);
           if (state.review !== review || !review.items.includes(item)) return;
           const error = applyOffProduct(item, food, info);
-          if (error) { toast(error); return; }
+          if (error) { message.textContent = error; message.hidden = false; return; }
           state.updatedId = item.id;
           render();
         } catch (error) {
-          toast(error.message || "Produkten kunde inte hämtas.");
+          message.textContent = error.message || "Produkten kunde inte hämtas.";
+          message.hidden = false;
         } finally {
           choices.querySelectorAll("button").forEach(function (option) { option.disabled = false; });
         }
@@ -5912,8 +6032,18 @@
         schablon: false,
         sourceDetail: String(i.sourceDetail || "").slice(0, 160)
       };
-      const corrected = correctCountedAmount(item, description, list.length);
       const written = list.length === 1 ? description : matchingFoodInput(i, parts);
+      const known = written && standardFoodItem(written);
+      if (known) return { ...known, id: item.id };
+      const corrected = correctCountedAmount(item, description, list.length);
+      const reportedFood = foodSearchKey([i.name, i.search, i.sourceDetail].filter(Boolean).join(" "));
+      if (corrected.unit === "g" && reportedFood.includes("brod") && /glutenfri/.test(reportedFood) &&
+          !/glutenfri|utan gluten/.test(foodSearchKey(written || description))) {
+        const bread = foodsById.get(3791);
+        corrected.name = standardFoodsById.get(bread.id).label;
+        applyCatalogNutrition(corrected, bread);
+        return corrected;
+      }
       if (written && canUseCatalogNutrition(corrected)) {
         const recipe = recipeAfterAiCorrection(item.name, written);
         if (recipe) return recipe;
@@ -5929,7 +6059,10 @@
       return applyTextCatalog(corrected, food);
     });
   }
+  const recentAnalyses = new Map();
+
   function callAi(text) {
+    if (recentAnalyses.has(text)) return Promise.resolve(recentAnalyses.get(text));
     const ctrl = typeof AbortController === "function" ? new AbortController() : null;
     const timer = ctrl ? window.setTimeout(function () { ctrl.abort(); }, 60000) : 0;
     return fetch(API_URL + "/analyze", {
@@ -5939,7 +6072,14 @@
       signal: ctrl ? ctrl.signal : undefined
     }).then(function (res) {
       return res.json().catch(function () { return {}; }).then(function (body) { return { status: res.status, body: body }; });
-    }).then(function (r) { window.clearTimeout(timer); return r; }, function (e) { window.clearTimeout(timer); throw e; });
+    }).then(function (r) {
+      window.clearTimeout(timer);
+      if (r.status === 200 && Array.isArray(r.body.items) && r.body.items.length) {
+        recentAnalyses.set(text, r);
+        if (recentAnalyses.size > 30) recentAnalyses.delete(recentAnalyses.keys().next().value);
+      }
+      return r;
+    }, function (e) { window.clearTimeout(timer); throw e; });
   }
   async function addReviewItems() {
     const review = state.review;
@@ -5952,7 +6092,7 @@
     render();
     try {
       let items;
-      const plan = planRecipeMeal(text);
+      const plan = planMeal(text);
       if (plan.choices) {
         review.recipeChoice = { options: plan.choices, addText: text };
         return;
@@ -6007,7 +6147,7 @@
 
   function fallbackToExample(text, why) {
     dropPin();
-    const result = parsePlannedMeal(planRecipeMeal(text));
+    const result = parsePlannedMeal(planMeal(text));
     state.aiBusy = false;
     if (result.error) { state.aiError = result.error; render(); return; }
     toast("Exempelsvar används");
@@ -6050,7 +6190,7 @@
       go("review");
       return;
     }
-    const plan = planRecipeMeal(text);
+    const plan = planMeal(text);
     if (state.aiMode === "real" && state.pin && plan.remaining) { analyzeWithAi(text, plan); return; }
     state.aiBusy = true;
     state.aiError = null;
