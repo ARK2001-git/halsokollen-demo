@@ -383,6 +383,7 @@
     .food-source-option:focus-visible { outline: 2px solid var(--kk-green); outline-offset: 2px; }
     .food-source-option[aria-current="true"] { background: #28694b; border-color: #28694b; color: #fff; }
     .food-source-option svg { flex: 0 0 auto; }
+    .food-scan-action { width: 100%; margin-top: 6px; }
     #phone[data-theme="light"] .food-source-label { color: #246b49; }
     .review-footer {
       position: sticky; bottom: 0; background: var(--kk-bg); padding: 8px 0 4px;
@@ -5113,18 +5114,22 @@
       const catalogDetail = kalla === "Livsmedelsverket" && it.sourceDetail
         ? '<p class="muted qty">' + escapeHtml(it.sourceDetail) + '</p>' : "";
       const off = kalla === TEXTER.streckkod ? '<span class="off-note">✓ ' + TEXTER.off + "</span>" : "";
+      const sourceBadge = '<span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off;
+      const canChooseSource = it.unit === "g" || standardFoodsById.get(it.catalogFoodId)?.unit === "ml";
+      const sourceChoice = canChooseSource
+        ? '<details class="food-source"><summary>' + sourceBadge + '<span class="food-source-label">Ändra källa ›</span></summary>' +
+          '<div class="food-source-actions">' + renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") + '</div></details>'
+        : '<div class="food-source">' + sourceBadge + '</div>';
+      const scanLabel = it.scannedSource ? "Skanna en annan streckkod" : "Skanna streckkod för exakt produkt";
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
         '<div class="row"><h3>' + escapeHtml(foodCardName(it)) + '</h3>' +
           '<button type="button" class="trash" data-remove="' + it.id + '" aria-label="Ta bort ' + escapeHtml(it.name) + '">×</button></div>' +
         '<div class="row food-amount"><div><strong>Total mängd</strong><p class="qty muted">' + escapeHtml(it.quantityExplanation) + '</p></div>' +
           '<div class="amount-row"><input type="text" inputmode="decimal" class="amount-input" data-id="' + it.id + '" value="' + escapeHtml(it.amount > 0 ? String(it.amount).replace(".", ",") : "") + '" aria-label="Mängd för ' + escapeHtml(foodCardName(it)) + '"' + (it.recipeIngredients?.length === 0 ? ' disabled' : '') + '><span>' + escapeHtml(it.unit) + '</span></div></div>' +
         renderGrainBasis(it) +
-        '<details class="food-source"><summary><span class="pill ' + pillClass(kalla) + '">' + escapeHtml(kalla) + '</span>' + off + '<span class="food-source-label">Ändra källa ›</span></summary>' +
-          '<div class="food-source-actions">' +
-          (it.unit === "g" || standardFoodsById.get(it.catalogFoodId)?.unit === "ml"
-            ? renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") : '') +
-          renderSourceOption(TEXTER.skanna, it.id, "data-scan", kalla === TEXTER.streckkod || it.scannedSource === true) +
-          '</div></details>' +
+        sourceChoice +
+        '<button type="button" class="food-source-option food-scan-action" data-scan="' + escapeHtml(it.id) +
+          '" aria-label="' + escapeHtml(scanLabel + ": " + foodCardName(it)) + '">' + icon("camera", 16) + escapeHtml(scanLabel) + '</button>' +
         renderMilkChoices(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + renderRecipeIngredients(it) + '<div class="food-nutrition">' + (pending || !(it.amount > 0) ? '<span aria-label="Näringsvärden väntar på val eller mängd">—</span>' : renderFoodNutrition(t)) + '</div>' +
