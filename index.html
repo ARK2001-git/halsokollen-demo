@@ -4326,7 +4326,6 @@
     item.catalogVersion = foodCatalog.version;
     delete item.offBarcode;
     delete item.scannedSource;
-    delete item.offOptions;
     item.schablon = false;
     delete item.grainBasis;
   }
@@ -4361,7 +4360,7 @@
       })) continue;
       for (const name of [recipe.name, ...(recipe.aliases || [])]) recipeByName.set(foodSearchKey(name), recipe);
     }
-    for (const [alias, name] of [["tackos", "tacos"], ["tacko", "tacos"], ["tacos med kottfars", "tacos"], ["tackos med kottfars", "tacos"], ["tacos med notfars", "tacos"], ["tackos med notfars", "tacos"], ["chili kon carne", "chili con carne"], ["chili con karne", "chili con carne"], ["pizzor", "pizza"], ["kycklingtacosen", "kycklingtacos"], ["kebabpizzor", "kebabpizza"], ["kebabrullar", "kebabrulle"]]) {
+    for (const [alias, name] of [["tackos", "tacos"], ["tacko", "tacos"], ["tacos med kottfars", "tacos"], ["tackos med kottfars", "tacos"], ["tacos med notfars", "tacos"], ["tackos med notfars", "tacos"], ["chili kon carne", "chili con carne"], ["chili con karne", "chili con carne"], ["pizzor", "pizza"], ["kycklingtacosen", "kycklingtacos"], ["kebabpizzor", "kebabpizza"], ["kebabpizzan", "kebabpizza"], ["kebabrullar", "kebabrulle"]]) {
       if (recipeByName.has(name)) recipeByName.set(alias, recipeByName.get(name));
     }
   }
@@ -4868,10 +4867,7 @@
     if (!offCatalogRequest) {
       offCatalogRequest = catalogJSON("/sweden.json").then(function (data) {
         if (data.countryTag !== "en:sweden" || !Array.isArray(data.products)) throw new Error("Produktlistan kunde inte läsas.");
-        const index = data.products.filter(function (food) { return !food.obsolete; }).map(function (food) {
-          return { food, name: foodSearchKey(food.name || ""), brand: foodSearchKey(food.brand || "") };
-        });
-        return { index, byBarcode: new Map(index.map(function (row) { return [row.food.barcode, row.food]; })) };
+        return new Map(data.products.filter(food => !food.obsolete).map(food => [food.barcode, food]));
       }).catch(function (error) { offCatalogRequest = null; throw error; });
     }
     return offCatalogRequest;
@@ -4884,26 +4880,6 @@
   }
 
   const offBarcodePattern = /^(?:\d{8}|\d{12,14})$/;
-
-  function findOffProducts(catalog, input) {
-    const query = foodSearchKey(input);
-    if (query.length < 3) return [];
-    const words = query.split(" ");
-    const hits = catalog.index.filter(function (row) {
-      if (!completeOff(row.food) || !offBarcodePattern.test(row.food.barcode)) return false;
-      const match = (" " + row.name + " " + row.brand + " ");
-      return row.name && words.every(function (word) { return match.includes(" " + word + " "); });
-    });
-    function rank(row) {
-      if (row.name === query) return 0;
-      if (row.name.startsWith(query + " ")) return 1;
-      return 2;
-    }
-    hits.sort(function (a, b) {
-      return rank(a) - rank(b) || (b.food.sourceModifiedAt || 0) - (a.food.sourceModifiedAt || 0);
-    });
-    return [...new Map(hits.map(row => [row.food.barcode, row.food])).values()].slice(0, 10);
-  }
 
   function offBasis(food) {
     const known = food.basis === "100g" ? "g" : food.basis === "100ml" ? "ml" : null;
@@ -4918,7 +4894,7 @@
     return offBasisRequests.get(food.barcode);
   }
 
-  function applyOffProduct(item, food, info, fromBarcode = false) {
+  function applyScannedProduct(item, food, info) {
     if (!completeOff(food)) return "Produkten saknar fullständiga näringsvärden i Open Food Facts.";
     if (!["g", "ml"].includes(info.basis)) return "Näringsdeklarationens enhet saknas i Open Food Facts.";
     if (item.unit !== info.basis) {
@@ -4937,60 +4913,11 @@
     delete item.recipeIngredients;
     item.sourceDetail = food.name || "";
     item.offBarcode = food.barcode;
-    item.scannedSource = fromBarcode;
+    item.scannedSource = true;
     delete item.catalogFoodId;
     delete item.catalogVersion;
     delete item.grainBasis;
-    delete item.offOptions;
     return null;
-  }
-
-  async function enrichOff(review, items) {
-    const pending = items.filter(function (item) {
-      return !item.grainBasis && [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource);
-    });
-    if (!pending.length) return;
-    try {
-      const catalog = await loadOffCatalog();
-      for (const [i, item] of pending.entries()) {
-        if (state.review !== review || !review.items.includes(item)) continue;
-        if (![TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource)) continue;
-        const hits = findOffProducts(catalog, item.name);
-        if (!hits.length) continue;
-        item.offOptions = hits;
-        if (i < 4 && hits.length === 1 && completeOff(hits[0]) &&
-            foodSearchKey(hits[0].name) === foodSearchKey(item.name)) {
-          try {
-            const info = await offBasis(hits[0]);
-            if (state.review === review && review.items.includes(item) &&
-                [TEXTER.uppskattad, "AI-uppskattning"].includes(item.nutritionSource)) {
-              applyOffProduct(item, hits[0], info);
-            }
-          } catch { /* The selected item can be retried from its card. */ }
-        }
-      }
-    } catch { /* Keep the editable estimate if the catalogue cannot be loaded. */ }
-    if (state.review === review && state.view === "review" && !state.scanItemId && !state.foodSearch) render();
-  }
-
-  function offProductLabel(food) {
-    return [food.name, food.brand].filter(Boolean).join(" · ");
-  }
-
-  function renderOffOptions(item) {
-    if (!item.offOptions?.length) return "";
-    const repeatedNames = new Map();
-    for (const food of item.offOptions) {
-      const key = offProductLabel(food);
-      repeatedNames.set(key, (repeatedNames.get(key) || 0) + 1);
-    }
-    return '<details class="food-source"><summary><span class="food-source-label">Välj produkt ›</span></summary>' +
-      item.offOptions.map(function (food) {
-        const label = offProductLabel(food);
-        const detail = repeatedNames.get(label) > 1 ? label + " · " + food.barcode : label;
-        return '<button type="button" class="secondary" style="width:100%;margin-top:5px;text-align:left" data-off-product="' +
-          escapeHtml(food.barcode) + '" data-off-item="' + escapeHtml(item.id) + '">' + escapeHtml(detail) + '</button>';
-      }).join("") + '<p class="error" data-off-error role="status" hidden></p></details>';
   }
 
   function stopBarcodeCamera() {
@@ -5023,12 +4950,12 @@
     stopBarcodeCamera();
     message.textContent = "Söker efter streckkoden…";
     try {
-      const { byBarcode } = await loadOffCatalog();
+      const byBarcode = await loadOffCatalog();
       const food = byBarcode.get(code);
       if (!food) { message.textContent = "Streckkoden finns inte i den svenska produktlistan."; return; }
       const info = await offBasis(food);
       if (!input.isConnected || state.review !== review || state.scanItemId !== id) return;
-      const error = applyOffProduct(item, food, info, true);
+      const error = applyScannedProduct(item, food, info);
       if (error) { message.textContent = error; return; }
       stopBarcodeCamera();
       state.scanItemId = null;
@@ -5198,7 +5125,7 @@
             ? renderSourceOption("Livsmedelsverket", it.id, "data-search-food", kalla === "Livsmedelsverket") : '') +
           renderSourceOption(TEXTER.skanna, it.id, "data-scan", kalla === TEXTER.streckkod || it.scannedSource === true) +
           '</div></details>' +
-        renderMilkChoices(it) + renderOffOptions(it) +
+        renderMilkChoices(it) +
         (it.offBarcode ? '<a class="muted qty" href="https://world.openfoodfacts.org/product/' + escapeHtml(it.offBarcode) + '">Open Food Facts · ODbL</a>' : '') +
         catalogDetail + renderRecipeIngredients(it) + '<div class="food-nutrition">' + (pending || !(it.amount > 0) ? '<span aria-label="Näringsvärden väntar på val eller mängd">—</span>' : renderFoodNutrition(t)) + '</div>' +
       "</article>";
@@ -5675,31 +5602,6 @@
         render();
       });
     });
-    main.querySelectorAll("[data-off-product]").forEach(function (button) {
-      button.addEventListener("click", async function () {
-        const review = state.review;
-        const item = review?.items.find(function (row) { return row.id === button.dataset.offItem; });
-        const food = item?.offOptions?.find(function (product) { return product.barcode === button.dataset.offProduct; });
-        if (!food) return;
-        const choices = button.closest("details");
-        const message = choices.querySelector("[data-off-error]");
-        message.hidden = true;
-        choices.querySelectorAll("button").forEach(function (option) { option.disabled = true; });
-        try {
-          const info = await offBasis(food);
-          if (state.review !== review || !review.items.includes(item)) return;
-          const error = applyOffProduct(item, food, info);
-          if (error) { message.textContent = error; message.hidden = false; return; }
-          state.updatedId = item.id;
-          render();
-        } catch (error) {
-          message.textContent = error.message || "Produkten kunde inte hämtas.";
-          message.hidden = false;
-        } finally {
-          choices.querySelectorAll("button").forEach(function (option) { option.disabled = false; });
-        }
-      });
-    });
     click("dismissSaved", function () { state.savedBanner = null; render(); });
     click("continueText", continueFromText);
     click("backToStart", function () { state.mealDraft.step = "start"; state.aiError = null; render(); });
@@ -6020,6 +5922,8 @@
     const used = {};
     return list.map(function (i) {
       const per = i.per100 || {};
+      const source = String(i.nutritionSource || TEXTER.uppskattad).slice(0, 40);
+      const claimsBarcodeSource = /open food facts|streckkod/iu.test(source);
       const item = {
         id: cleanId(i.id, used),
         name: String(i.name || "Livsmedel").slice(0, 160),
@@ -6028,9 +5932,9 @@
         per100: { kcal: finiteNum(per.kcal, 10000), protein: finiteNum(per.protein, 1000), carbs: finiteNum(per.carbs, 1000), fat: finiteNum(per.fat, 1000) },
         quantitySource: i.quantitySource === "user" ? "user" : "estimate",
         quantityExplanation: String(i.quantityExplanation || "").slice(0, 300),
-        nutritionSource: String(i.nutritionSource || TEXTER.uppskattad).slice(0, 40),
+        nutritionSource: claimsBarcodeSource ? TEXTER.uppskattad : source,
         schablon: false,
-        sourceDetail: String(i.sourceDetail || "").slice(0, 160)
+        sourceDetail: claimsBarcodeSource ? "" : String(i.sourceDetail || "").slice(0, 160)
       };
       const written = list.length === 1 ? description : matchingFoodInput(i, parts);
       const known = written && standardFoodItem(written);
@@ -6044,8 +5948,8 @@
         applyCatalogNutrition(corrected, bread);
         return corrected;
       }
-      if (written && canUseCatalogNutrition(corrected)) {
-        const recipe = recipeAfterAiCorrection(item.name, written);
+      if (written) {
+        const recipe = matchRecipeItem(written) || recipeAfterAiCorrection(item.name, written);
         if (recipe) return recipe;
       }
       const input = written || grainInput(i.name || "", description, list.length);
@@ -6123,7 +6027,6 @@
       review.items.push(...items);
       review.description = review.description ? review.description + ", " + text : text;
       review.addText = "";
-      await enrichOff(review, items);
     } catch (error) {
       if (state.review === review) review.addError = "Kunde inte analysera tillägget. Försök igen.";
     } finally {
@@ -6142,7 +6045,6 @@
       ...options
     };
     go("review");
-    enrichOff(state.review, items);
   }
 
   function fallbackToExample(text, why) {
