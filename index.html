@@ -416,6 +416,23 @@
     .food-source-dialog .source-cancel { width: 100%; min-height: 44px; margin-top: 10px; color: #62b58e; background: transparent; border: 0; font-size: 14px; font-weight: 650; }
     #phone[data-theme="light"] .food-source-menu .source-menu-check, #phone[data-theme="light"] .food-source-dialog .source-cancel { color: #246b49; }
     .food-source-attribution { display: block; color: var(--kk-muted); font-size: 11px; margin: 2px 0 0; }
+    .source-search { margin: 14px auto 0; width: 100%; max-width: 350px; }
+    .source-search label { display: block; text-align: center; margin-bottom: 10px; font-size: 13px; font-weight: 600; }
+    .source-search-field { display: flex; align-items: center; gap: 9px; background: var(--kk-field); border: 1px solid var(--kk-line); border-radius: 15px; padding: 0 12px; color: var(--kk-muted); }
+    .source-search-field:focus-within { border-color: var(--kk-green); }
+    .source-search-field input { width: 100%; min-width: 0; min-height: 48px; margin: 0; padding: 10px 0; color: var(--kk-text); background: transparent; border: 0; border-radius: 0; font: inherit; font-size: 16px; outline: none; }
+    .source-search-field input:focus-visible { outline: none; }
+    .source-search-clear { flex-shrink: 0; min-height: 44px; min-width: 30px; border: 0; background: transparent; color: var(--kk-muted); font-size: 20px; }
+    .source-search-results { margin-top: 16px; display: grid; gap: 7px; }
+    .source-search-result { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 13px; min-height: 55px; border: 1px solid var(--kk-line); border-radius: 13px; background: var(--kk-panel); color: var(--kk-text); font-size: 14px; text-align: left; }
+    .source-search-result strong { display: block; font-size: 14px; font-weight: 600; }
+    .source-search-result small { display: block; margin-top: 4px; color: var(--kk-muted); font-size: 12px; font-weight: 400; }
+    .source-search-result:hover { border-color: var(--kk-green); }
+    .source-search-result .icon { color: #62b58e; }
+    .source-search-empty { padding: 18px 8px; text-align: center; color: var(--kk-muted); font-size: 13px; }
+    .source-search .note { line-height: 1.5; margin-top: 18px; }
+    .source-search .note a { color: #62b58e; }
+    #phone[data-theme="light"] .source-search .note a { color: #246b49; }
     #phone[data-theme="light"] .food-source-label { color: #246b49; }
     .review-footer {
       position: sticky; bottom: 0; background: var(--kk-bg); padding: 8px 0 4px;
@@ -3274,6 +3291,7 @@
     chevronRight: '<path d="M9 18l6-6-6-6"/>',
     check: '<path d="M5 12l5 5L20 7"/>',
     checkCircle: '<circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/>',
+    search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 4 4"/>',
     barcode: '<path d="M3 5v14M6 5v14M10 5v14M12 5v14M16 5v14M19 5v14M21 5v14"/>',
     camera: '<path d="M4.5 8.2h2.2l1.2-1.8h8.2l1.2 1.8H19.5A1.5 1.5 0 0 1 21 9.7v7.8a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 17.5V9.7a1.5 1.5 0 0 1 1.5-1.5z"/><circle cx="12" cy="13.4" r="3.1"/>'
   };
@@ -4682,24 +4700,68 @@
     }).slice(0, 20).map(function (entry) { return entry.food; });
   }
 
-  function foodSearchResults(query) {
-    if (!foodSearchKey(query)) return '<p class="muted">Skriv namnet på ett livsmedel.</p>';
-    const unit = state.foodSearch?.unit || "g";
-    const foods = unit === "ml" ? standardFoods.filter(food => food.unit === "ml")
-      .map(food => foodsById.get(food.id)).filter(food => foodSearchKey(food.name).includes(foodSearchKey(query))) :
-      findCatalogFoods(query);
-    if (!foods.length) return '<p class="muted">Inga livsmedel hittades.</p>';
-    return foods.map(function (food) {
-      return '<button type="button" class="secondary" data-food-id="' + food.id +
-        '" style="width:100%;margin:4px 0;text-align:left">' + escapeHtml(food.name) +
-        ' · ' + dec(food.kcal) + ' kcal/100 g</button>';
-    }).join("");
+  function sourceLabel(source) {
+    return /^(?:uppskattad|ai[- ]uppskattning)$/i.test(source || "") ? "AI-uppskattning" :
+      source === TEXTER.streckkod ? "Open Food Facts" : source;
   }
-
+  const manualRecipes = [...new Set(recipeByName.values())].sort((a,b) => a.name.localeCompare(b.name, "sv-SE"));
+  const manualEstimates = new WeakMap();
+  function rememberEstimate(item) {
+    if (sourceLabel(item.nutritionSource) === "AI-uppskattning" && item.per100 && !needsGrainBasis(item)) {
+      manualEstimates.set(item, { name: item.name, per100: {...item.per100}, unit: item.unit });
+    }
+  }
+  function searchResult(name, detail, attr, value) {
+    return '<button type="button" class="source-search-result" ' + attr + '="' + escapeHtml(String(value)) + '"><span><strong>' +
+      escapeHtml(name) + '</strong>' + (detail ? '<small>' + escapeHtml(detail) + '</small>' : '') + '</span>' +
+      icon("chevronRight", 18) + '</button>';
+  }
+  function searchEmpty(message) { return '<p class="source-search-empty">' + escapeHtml(message) + '</p>'; }
+  function foodSearchResults(query) {
+    const key = foodSearchKey(query);
+    if (!key) return searchEmpty("Skriv namnet på ett livsmedel.");
+    const matched = catalogMatch(query);
+    const foods = [...new Set([...(matched ? [matched] : []), ...findCatalogFoods(query)])];
+    if (!foods.length) return searchEmpty("Inga livsmedel hittades.");
+    return foods.map(food => searchResult(food.name, dec(food.kcal) + " kcal / 100 g", "data-food-id", food.id)).join("");
+  }
+  function recipeSearchResults(query) {
+    const key = foodSearchKey(query);
+    const matches = manualRecipes.filter(recipe => !key || [recipe.name, ...(recipe.aliases || [])].some(name => foodSearchKey(name).includes(key)));
+    return matches.length ? matches.map(recipe => searchResult(recipe.name, "", "data-manual-recipe", recipe.id)).join("") : searchEmpty("Inga recept hittades i receptlistan.");
+  }
+  let offSearchIndex;
+  async function updateManualSearch(selection, field, results) {
+    const query = field.value;
+    selection.query = query;
+    if (selection.source === "recipe") { results.innerHTML = recipeSearchResults(query); return; }
+    if (selection.source !== "off") { results.innerHTML = foodSearchResults(query); return; }
+    const key = foodSearchKey(query);
+    const token = (selection.requestToken || 0) + 1;
+    selection.requestToken = token;
+    if (key.length < 2) { results.innerHTML = searchEmpty("Skriv minst två tecken eller en streckkod."); return; }
+    results.innerHTML = searchEmpty("Söker produkter…");
+    try {
+      const byBarcode = await loadOffCatalog();
+      if (state.foodSearch !== selection || selection.requestToken !== token || !results.isConnected) return;
+      if (!offSearchIndex) offSearchIndex = [...byBarcode.values()].filter(completeOff).map(food => ({
+        food, key: foodSearchKey([food.name || "", food.brand || food.brands || "", food.barcode].join(" "))
+      }));
+      const words = key.split(" ");
+      const products = offSearchIndex.filter(entry => words.every(word => entry.key.includes(word)))
+        .sort((a,b) => Number(!a.key.startsWith(key)) - Number(!b.key.startsWith(key)) || a.key.length - b.key.length).slice(0,30);
+      selection.offResults = new Map(products.map(({food}) => [food.barcode, food]));
+      results.innerHTML = products.length ? products.map(({food}) =>
+        searchResult(food.name || food.barcode, [food.brand || food.brands || "", food.barcode].filter(Boolean).join(" · "), "data-manual-off", food.barcode)).join("") :
+        searchEmpty("Inga produkter hittades i den svenska produktlistan.");
+    } catch (error) {
+      if (state.foodSearch === selection && selection.requestToken === token && results.isConnected) results.innerHTML = searchEmpty(error.message || "Produktlistan är tillfälligt otillgänglig.");
+    }
+  }
   function renderFoodSearch() {
     const selection = state.foodSearch;
     const selected = selection.ingredient && foodsById.get(selection.foodId);
-    const title = selection.ingredient ? "Lägg till ingrediens" : "Livsmedelsverket";
+    const title = selection.ingredient ? "Lägg till ingrediens" : ({off:"Open Food Facts",recipe:"Standardrecept",ai:"AI-uppskattning"}[selection.source] || "Livsmedelsverket");
     const nav = '<div class="navline"><button type="button" id="closeFoodSearch">Tillbaka</button><strong>' + title + '</strong><span></span></div>';
     if (selected) {
       return nav + '<form id="recipeIngredientForm" class="panel"><h2>' + escapeHtml(selected.name) + '</h2>' +
@@ -4707,41 +4769,134 @@
         '<input type="text" inputmode="decimal" id="recipeIngredientGrams" class="recipe-ingredient-amount" required>' +
         '<button type="submit" class="primary" id="applyRecipeIngredient" disabled>Lägg till ingrediens</button></form>';
     }
-    const query = selection.query;
-    return nav +
-      '<label for="foodSearchInput">Sök livsmedel</label>' +
-      '<input type="search" id="foodSearchInput" value="' + escapeHtml(query) + '" placeholder="Till exempel banan">' +
-      '<div id="foodSearchResults" aria-live="polite">' + foodSearchResults(query) + '</div>' +
-      '<p class="note">Näringsvärden per 100 g från <a href="https://www.livsmedelsverket.se/om-oss/psidata/livsmedelsdatabasen">Livsmedelsverket</a>' +
-      ' · ' + escapeHtml(foodCatalog.version) + ' · <a href="https://creativecommons.org/licenses/by/4.0/deed.sv">CC BY 4.0</a>. Urval av näringsvärden.</p>';
+    if (selection.pending) {
+      return nav + '<section class="source-search"><form id="sourceAmountForm" class="panel"><h2>' + escapeHtml(selection.pending.name) +
+        '</h2><p class="muted">Ange mängden för den valda källan i ' + selection.pending.basis +
+        '.</p><label for="sourceAmount">Mängd (' + selection.pending.basis + ')</label><input id="sourceAmount" type="text" inputmode="decimal" required>' +
+        '<button type="submit" class="primary">Använd källa</button><p class="error" id="sourceAmountError" role="alert"></p></form></section>';
+    }
+    if (selection.source === "ai") {
+      return nav + '<section class="source-search"><div class="panel"><h2>' + escapeHtml(selection.query) + '</h2>' +
+        '<button type="button" id="manualAiEstimate" class="primary">Använd AI-uppskattning</button><p id="manualSourceStatus" class="note" role="status"></p></div></section>';
+    }
+    const initial = selection.source === "off" ? searchEmpty("Söker produkter…") :
+      selection.source === "recipe" ? recipeSearchResults(selection.query) : foodSearchResults(selection.query);
+    const note = selection.source === "off" ? 'Svenska produktlistan från <a href="https://world.openfoodfacts.org/">Open Food Facts</a> · ODbL.' :
+      selection.source === "recipe" ? "" :
+      'Näringsvärden från <a href="https://www.livsmedelsverket.se/om-oss/psidata/livsmedelsdatabasen">Livsmedelsverket</a> · ' + escapeHtml(foodCatalog.version) +
+      ' · <a href="https://creativecommons.org/licenses/by/4.0/deed.sv">CC BY 4.0</a>.';
+    const label = selection.source === "off" ? "Sök produkt" : selection.source === "recipe" ? "Sök maträtt" : "Sök livsmedel";
+    return nav + '<section class="source-search"><label for="foodSearchInput">' + label + '</label><div class="source-search-field">' +
+      icon("search", 20) + '<input type="search" id="foodSearchInput" value="' + escapeHtml(selection.query) + '" placeholder="' + label +
+      '" autocomplete="off"><button type="button" class="source-search-clear" id="foodSearchClear" aria-label="Rensa sökning">×</button></div>' +
+      '<div id="foodSearchResults" class="source-search-results" aria-live="polite">' + initial + '</div><p class="error" role="status" id="manualSourceStatus"></p>' +
+      (note ? '<p class="note">' + note + '</p>' : '') + '</section>';
   }
 
-  function openFoodSearch(item, ingredient = false) {
-    state.foodSearch = { itemId: item.id, query: ingredient ? "" : item.unit === "ml" ? "mjölk" : item.name, ingredient, unit: ingredient ? "g" : item.unit };
+  function openFoodSearch(item, ingredient = false, source = "slv") {
+    rememberEstimate(item);
+    state.foodSearch = { itemId: item.id, query: ingredient ? "" : item.name, ingredient, source, unit: ingredient ? "g" : item.unit };
     render();
-    document.getElementById("foodSearchInput")?.focus();
   }
 
+  function finishManualSource(item) {
+    state.foodSearch = null;
+    state.updatedId = item.id;
+    render();
+  }
+  function prepareManualSource(item, selection, pending, action) {
+    if (item.unit !== pending.basis || !(item.amount > 0) || item.amount > 10000) {
+      selection.pending = {...pending, action};
+      render();
+      document.getElementById("sourceAmount")?.focus();
+    } else { action(); finishManualSource(item); }
+  }
   function selectCatalogFood(food) {
     const selection = state.foodSearch;
     if (!selection || !food) return;
-    const existing = state.review?.items.find(function (item) { return item.id === selection.itemId; });
-    if (!existing || (!selection.ingredient && !catalogFitsUnit(food, existing.unit))) return;
+    const existing = state.review?.items.find(row => row.id === selection.itemId);
+    if (!existing) return;
     if (selection.ingredient && existing.recipeIngredients) {
       selection.foodId = food.id;
       render();
       document.getElementById("recipeIngredientGrams")?.focus();
       return;
     }
-    existing.name = standardFoodsById.get(food.id)?.label || food.name;
-    delete existing.recipeId;
-    delete existing.recipeIngredients;
-    applyCatalogNutrition(existing, food);
-    state.foodSearch = null;
-    state.updatedId = existing.id;
-    render();
+    const basis = catalogFitsUnit(food, existing.unit) ? existing.unit : "g";
+    prepareManualSource(existing, selection, {name:food.name,basis}, () => {
+      existing.name = standardFoodsById.get(food.id)?.label || food.name;
+      delete existing.recipeId;
+      delete existing.recipeIngredients;
+      applyCatalogNutrition(existing, food);
+    });
   }
-
+  function selectManualRecipe(id) {
+    const selection = state.foodSearch;
+    const existing = state.review?.items.find(row => row.id === selection?.itemId);
+    const recipe = manualRecipes.find(r => r.id === id);
+    if (!existing || !recipe) return;
+    prepareManualSource(existing, selection, {name:recipe.name,basis:"g"}, () => {
+      if (existing.recipeId === recipe.id && existing.recipeIngredients) return;
+      const revised = matchRecipeItem(existing.amount + " g " + recipe.name, () => recipe);
+      if (!revised) return;
+      revised.id = existing.id;
+      revised.quantitySource = existing.quantitySource;
+      revised.quantityExplanation = existing.quantityExplanation;
+      delete existing.offBarcode; delete existing.scannedSource; delete existing.catalogFoodId;
+      delete existing.catalogVersion; delete existing.grainBasis;
+      Object.assign(existing, revised);
+    });
+  }
+  async function selectManualOff(code) {
+    const selection = state.foodSearch;
+    const item = state.review?.items.find(row => row.id === selection?.itemId);
+    const food = selection?.offResults?.get(code);
+    const status = document.getElementById("manualSourceStatus");
+    if (!item || !food || !status || selection.busy) return;
+    selection.busy = true;
+    status.textContent = "Kontrollerar produktens näringsvärden…";
+    try {
+      const info = await offBasis(food);
+      if (state.foodSearch !== selection) return;
+      if (!completeOff(food) || !["g","ml"].includes(info.basis)) { status.textContent = "Produkten saknar fullständiga värden eller säker måttenhet."; return; }
+      prepareManualSource(item, selection, {name:food.name || code,basis:info.basis}, () => {
+        applyScannedProduct(item, food, info);
+        delete item.scannedSource;
+      });
+    } catch (error) { if (state.foodSearch === selection) status.textContent = error.message || "Produkten kunde inte hämtas."; }
+    finally { selection.busy = false; }
+  }
+  async function selectManualAi() {
+    const selection = state.foodSearch;
+    const item = state.review?.items.find(row => row.id === selection?.itemId);
+    const status = document.getElementById("manualSourceStatus");
+    if (!item || !status || selection.busy) return;
+    selection.busy = true;
+    try {
+      let estimate = manualEstimates.get(item);
+      if (!estimate || foodSearchKey(estimate.name) !== foodSearchKey(item.name)) {
+        if (state.aiMode !== "real" || !state.pin) { status.textContent = "Aktivera riktig AI för en ny uppskattning."; return; }
+        status.textContent = "AI uppskattar näringsvärden…";
+        const {status:code, body} = await callAi("100 " + item.unit + " " + item.name + ". Uppskatta näringsvärden utan att använda en livsmedelsdatabas.");
+        if (state.foodSearch !== selection) return;
+        const row = body.items?.length === 1 ? body.items[0] : null;
+        if (code !== 200 || !row || sourceLabel(row.nutritionSource) !== "AI-uppskattning" ||
+          !["kcal","protein","carbs","fat"].every(key => Number.isFinite(row.per100?.[key]) && row.per100[key] >= 0)) {
+          status.textContent = "AI kunde inte lämna en separat uppskattning. Den nuvarande källan behålls."; return;
+        }
+        estimate = {name:item.name,per100:row.per100,unit:row.unit === "ml" ? "ml" : "g"};
+      }
+      prepareManualSource(item, selection, {name:item.name,basis:estimate.unit}, () => {
+        delete item.recipeId; delete item.recipeIngredients; delete item.offBarcode; delete item.scannedSource;
+        delete item.catalogFoodId; delete item.catalogVersion; delete item.grainBasis;
+        item.per100 = {...estimate.per100};
+        item.nutritionSource = TEXTER.uppskattad;
+        item.sourceDetail = ""; item.schablon = false;
+        rememberEstimate(item);
+      });
+    } catch (error) { if (state.foodSearch === selection) status.textContent = "Kunde inte nå AI. Nuvarande källa behålls."; }
+    finally { selection.busy = false; }
+  }
   function readRecipeIngredientSelection() {
     const selection = state.foodSearch;
     const item = state.review?.items.find(row => row.id === selection?.itemId);
@@ -5144,24 +5299,27 @@
       const t = itemTotals(it);
       const pending = needsGrainBasis(it);
       const kalla = pending ? "Källa" : it.nutritionSource || TEXTER.uppskattad;
-      const sourceName = kalla === TEXTER.streckkod ? "Open Food Facts" : kalla;
-      const sourceStyle = sourceName === "Open Food Facts" ? "streckkod" : pillClass(kalla);
-      const canChooseSource = it.unit === "g" || standardFoodsById.get(it.catalogFoodId)?.unit === "ml";
+      const sourceName = sourceLabel(kalla);
+      const sourceStyle = sourceName === "Open Food Facts" ? "streckkod" : sourceName === "AI-uppskattning" ? "uppskattad" : pillClass(kalla);
       const scanLabel = it.scannedSource ? "Skanna en annan streckkod" : "Skanna streckkod";
       const itemId = escapeHtml(it.id);
       const currentDetail = it.sourceDetail ? '<small>' + escapeHtml(it.sourceDetail) + '</small>' : "";
       const selectedMark = '<span class="source-menu-check" aria-label="Vald">' + icon("check", 19) + '</span>';
-      const currentChoice = kalla !== "Livsmedelsverket" && !pending
+      const choices = [
+        ["slv","Livsmedelsverket"], ["off","Open Food Facts"], ["recipe","Standardrecept"], ["ai","AI-uppskattning"]
+      ].map(([key,label]) => {
+        const chosen = sourceName === label && !pending;
+        return '<button type="button" data-search-food="' + itemId + '" data-source-kind="' + key + '"' +
+          (chosen ? ' aria-current="true"' : '') + '><span>' + label + (chosen ? currentDetail : "") + '</span>' +
+          (chosen ? selectedMark : icon("chevronRight", 18)) + '</button>';
+      }).join("");
+      const extraCurrent = !pending && !["Livsmedelsverket","Open Food Facts","Standardrecept","AI-uppskattning"].includes(sourceName)
         ? '<div aria-current="true"><span>' + escapeHtml(sourceName) + currentDetail + '</span>' + selectedMark + '</div>' : "";
-      const catalogChoice = canChooseSource
-        ? '<button type="button" data-search-food="' + itemId + '"' + (kalla === "Livsmedelsverket" ? ' aria-current="true"' : '') + '><span>Livsmedelsverket' +
-          (kalla === "Livsmedelsverket" ? currentDetail : "") + '</span>' +
-          (kalla === "Livsmedelsverket" ? selectedMark : icon("chevronRight", 18)) + '</button>' : "";
       const sourceChoice = '<div class="food-source-row"><span class="food-source-current ' + sourceStyle + '">' + escapeHtml(sourceName) +
-        '</span><button type="button" class="food-source-trigger food-source-label" data-open-source aria-haspopup="dialog" aria-label="Ändra källa för ' +
-        escapeHtml(foodCardName(it)) + '">Ändra ' + icon("chevronRight", 15) + '</button></div>' +
-        '<dialog class="food-source-dialog" aria-label="Ändra källa"><h2>Ändra källa</h2><div class="food-source-menu">' +
-        currentChoice + catalogChoice + '<button type="button" data-scan="' + itemId + '"><span>' + escapeHtml(scanLabel) +
+        '</span><button type="button" class="food-source-trigger food-source-label" data-open-source aria-haspopup="dialog" aria-label="Källa för ' +
+        escapeHtml(foodCardName(it)) + '">Källa ' + icon("chevronRight", 15) + '</button></div>' +
+        '<dialog class="food-source-dialog" aria-label="Källa"><h2>Källa</h2><div class="food-source-menu">' +
+        extraCurrent + choices + '<button type="button" data-scan="' + itemId + '"><span>' + escapeHtml(scanLabel) +
         '<small>Exakt produkt</small></span>' + icon("barcode", 21) + '</button></div>' +
         '<form method="dialog"><button class="source-cancel" value="cancel">Avbryt</button></form></dialog>';
       return '<article class="foodcard' + (state.updatedId === it.id ? " updated" : "") + '" data-item="' + it.id + '">' +
@@ -5540,6 +5698,11 @@
     });
     click("closeFoodSearch", function () {
       const selection = state.foodSearch;
+      if (selection.pending) {
+        delete selection.pending;
+        render();
+        return;
+      }
       if (selection.ingredient && selection.foodId) {
         delete selection.foodId;
         render();
@@ -5571,15 +5734,41 @@
     const foodQuery = document.getElementById("foodSearchInput");
     const foodResults = document.getElementById("foodSearchResults");
     if (foodQuery && foodResults) {
+      const selection = state.foodSearch;
+      let timer;
+      const refresh = () => updateManualSearch(selection, foodQuery, foodResults);
       foodQuery.addEventListener("input", function () {
-        state.foodSearch.query = foodQuery.value;
-        foodResults.innerHTML = foodSearchResults(foodQuery.value);
+        clearTimeout(timer);
+        selection.query = foodQuery.value;
+        selection.requestToken = (selection.requestToken || 0) + 1;
+        if (selection.source === "off") timer = setTimeout(refresh, 180);
+        else refresh();
       });
+      click("foodSearchClear", function () { foodQuery.value = ""; foodQuery.dispatchEvent(new Event("input")); foodQuery.focus(); });
+      if (selection.source === "off") refresh();
       foodResults.addEventListener("click", function (event) {
-        const button = event.target.closest("[data-food-id]");
-        if (button) selectCatalogFood(foodsById.get(Number(button.dataset.foodId)));
+        const button = event.target.closest("[data-food-id], [data-manual-recipe], [data-manual-off]");
+        if (!button) return;
+        if (button.hasAttribute("data-food-id")) selectCatalogFood(foodsById.get(Number(button.dataset.foodId)));
+        else if (button.hasAttribute("data-manual-recipe")) selectManualRecipe(button.dataset.manualRecipe);
+        else selectManualOff(button.dataset.manualOff);
       });
     }
+    click("manualAiEstimate", selectManualAi);
+    const sourceAmountForm = document.getElementById("sourceAmountForm");
+    if (sourceAmountForm) sourceAmountForm.addEventListener("submit", function(event) {
+      event.preventDefault();
+      const selection = state.foodSearch;
+      const item = state.review?.items.find(row => row.id === selection?.itemId);
+      const amount = parseNum(document.getElementById("sourceAmount").value);
+      if (!item || !selection.pending || !(amount > 0) || amount > 10000) {
+        document.getElementById("sourceAmountError").textContent = "Ange en giltig mängd."; return;
+      }
+      item.amount = amount; item.unit = selection.pending.basis; item.quantitySource = "user";
+      item.quantityExplanation = "Angiven mängd: " + dec(amount) + " " + item.unit + ".";
+      selection.pending.action();
+      finishManualSource(item);
+    });
     main.querySelectorAll("[data-open-source]").forEach(function (button) {
       button.addEventListener("click", function () {
         const dialog = button.closest(".foodcard").querySelector(".food-source-dialog");
@@ -5591,7 +5780,7 @@
         const item = state.review.items.find(function (row) { return row.id === button.dataset.searchFood; });
         if (item) {
           button.closest("dialog")?.close();
-          openFoodSearch(item);
+          openFoodSearch(item, false, button.dataset.sourceKind || "slv");
         }
       });
     });
